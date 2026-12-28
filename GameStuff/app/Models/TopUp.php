@@ -5,6 +5,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class TopUp extends Model
 {
@@ -51,16 +52,34 @@ class TopUp extends Model
     }
 
     // Methods
+    /**
+     * Credit the coins once, even if the return page and the webhook race.
+     * Returns whether this call was the one that credited them.
+     */
     public function markAsCompleted($paymentData = null)
     {
-        $this->update([
-            'status' => 'completed',
-            'payment_response' => $paymentData,
-            'completed_at' => now()
-        ]);
+        $completed = DB::transaction(function () use ($paymentData) {
+            $topUp = self::lockForUpdate()->findOrFail($this->id);
 
-        // Add GSCoins to user balance
-        $this->user->increment('gs_coins', $this->gs_coins);
+            if (!$topUp->isPending()) {
+                return false;
+            }
+
+            $topUp->update([
+                'status' => 'completed',
+                'payment_response' => $paymentData,
+                'completed_at' => now()
+            ]);
+
+            // Add GSCoins to user balance
+            $topUp->user->addCoins($topUp->gs_coins);
+
+            return true;
+        });
+
+        $this->refresh();
+
+        return $completed;
     }
 
     public function markAsFailed($paymentData = null)

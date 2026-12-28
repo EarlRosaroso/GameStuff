@@ -2129,7 +2129,6 @@
                         },
                         body: JSON.stringify({
                             amount: selectedAmount,
-                            coins: selectedCoins,
                             payment_method: selectedPaymentMethod
                         })
                     });

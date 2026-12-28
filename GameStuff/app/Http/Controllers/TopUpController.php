@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use GuzzleHttp\Client;
 
 class TopUpController extends Controller
@@ -16,22 +17,21 @@ class TopUpController extends Controller
 
     public function __construct()
     {
-        $this->secretKey = env('PAYMONGO_SECRET_KEY');
+        $this->secretKey = config('services.paymongo.secret_key');
     }
 
     public function createPayment(Request $request)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:100|max:10000',
-            'coins'  => 'required|numeric'
+            'amount' => ['required', Rule::in([100, 200, 500, 1000, 2000])],
         ]);
 
         try {
             DB::beginTransaction();
 
             $user = Auth::user();
-            $amount = $request->amount;
-            $coins = $request->coins;
+            $amount = (int) $request->amount;
+            $coins = $amount; // 1 PHP = 1 GSCoin
 
             // Create top-up record
             $topUp = TopUp::create([
@@ -42,7 +42,7 @@ class TopUpController extends Controller
                 'status' => 'pending'
             ]);
 
-            $client = new Client();
+            $client = app(Client::class);
 
             // 1️⃣ Create PaymentIntent - SIMPLIFIED without problematic fields
             $piRes = $client->request('POST', 'https://api.paymongo.com/v1/payment_intents', [
@@ -170,16 +170,12 @@ class TopUpController extends Controller
             $paymentStatus = $this->verifyPaymentStatus($topUp->payment_id);
 
             if ($paymentStatus === 'succeeded') {
-                // Mark as completed if not already
-                if (!$topUp->isCompleted()) {
-                    DB::transaction(function () use ($topUp, $paymentStatus) {
-                        $topUp->markAsCompleted([
-                            'verified_at' => now(),
-                            'source' => 'return_url',
-                            'payment_status' => $paymentStatus
-                        ]);
-                    });
-                }
+                // Does nothing if the webhook already completed it
+                $topUp->markAsCompleted([
+                    'verified_at' => now(),
+                    'source' => 'return_url',
+                    'payment_status' => $paymentStatus
+                ]);
 
                 return view('user.payment-success', [
                     'topUp' => $topUp,
@@ -213,8 +209,18 @@ class TopUpController extends Controller
 
     public function handleWebhook(Request $request)
     {
-        $payload = $request->all();
-        Log::info('PayMongo webhook received', $payload);
+        // Only trust the raw body, because that is what the signature covers
+        $payload = json_decode($request->getContent(), true);
+
+        if (!$this->hasValidSignature($request, $payload)) {
+            Log::warning('PayMongo webhook rejected: invalid signature', ['ip' => $request->ip()]);
+            return response()->json(['status' => 'error', 'message' => 'Invalid signature'], 401);
+        }
+
+        Log::info('PayMongo webhook received', [
+            'event_id' => $payload['data']['id'] ?? null,
+            'type' => $payload['data']['attributes']['type'] ?? null,
+        ]);
 
         try {
             $eventType = $payload['data']['attributes']['type'] ?? null;
@@ -231,9 +237,39 @@ class TopUpController extends Controller
         }
     }
 
+    /**
+     * Header format: t=<timestamp>,te=<test signature>,li=<live signature>
+     * https://docs.paymongo.com/docs/developer-tools-webhook-setup-management
+     */
+    private function hasValidSignature(Request $request, $payload)
+    {
+        $secret = config('services.paymongo.webhook_secret');
+
+        if (!$secret) {
+            return false;
+        }
+
+        $parts = [];
+        foreach (explode(',', (string) $request->header('Paymongo-Signature')) as $part) {
+            [$key, $value] = array_pad(explode('=', trim($part), 2), 2, '');
+            $parts[$key] = $value;
+        }
+
+        $expected = hash_hmac('sha256', ($parts['t'] ?? '') . '.' . $request->getContent(), $secret);
+        $isLive = ($payload['data']['attributes']['livemode'] ?? false) === true;
+
+        // A test payment is not real money, so it must not credit coins on a live app
+        if ($isLive !== str_starts_with((string) config('services.paymongo.secret_key'), 'sk_live_')) {
+            return false;
+        }
+
+        return hash_equals($expected, $parts[$isLive ? 'li' : 'te'] ?? '');
+    }
+
     private function handlePaymentPaid($payload)
     {
-        $paymentIntentId = $payload['data']['attributes']['data']['attributes']['payment_intent_id'] ?? null;
+        $payment = $payload['data']['attributes']['data']['attributes'] ?? [];
+        $paymentIntentId = $payment['payment_intent_id'] ?? null;
         
         if (!$paymentIntentId) {
             Log::warning('No payment_intent_id found in webhook payload');
@@ -244,28 +280,36 @@ class TopUpController extends Controller
             ->where('status', 'pending')
             ->first();
 
-        if ($topUp) {
-            DB::transaction(function () use ($topUp, $payload) {
-                $topUp->markAsCompleted([
-                    'webhook_received_at' => now(),
-                    'source' => 'webhook',
-                    'webhook_type' => 'payment.paid'
-                ]);
+        if (!$topUp) {
+            return;
+        }
 
-                Log::info('TopUp completed via webhook', [
-                    'top_up_id' => $topUp->id,
-                    'user_id' => $topUp->user_id,
-                    'coins_added' => $topUp->gs_coins,
-                    'new_balance' => $topUp->user->gs_coins
-                ]);
-            });
+        // PayMongo amounts are in centavos
+        if (($payment['amount'] ?? null) !== (int) round($topUp->amount * 100) || ($payment['currency'] ?? null) !== 'PHP') {
+            Log::error('Webhook payment does not match the top-up', ['top_up_id' => $topUp->id]);
+            return;
+        }
+
+        $completed = $topUp->markAsCompleted([
+            'webhook_received_at' => now(),
+            'source' => 'webhook',
+            'webhook_type' => 'payment.paid'
+        ]);
+
+        if ($completed) {
+            Log::info('TopUp completed via webhook', [
+                'top_up_id' => $topUp->id,
+                'user_id' => $topUp->user_id,
+                'coins_added' => $topUp->gs_coins,
+                'new_balance' => $topUp->user->gs_coins
+            ]);
         }
     }
 
     private function verifyPaymentStatus($paymentIntentId)
     {
         try {
-            $client = new Client();
+            $client = app(Client::class);
             
             $response = $client->get("https://api.paymongo.com/v1/payment_intents/{$paymentIntentId}", [
                 'headers' => [

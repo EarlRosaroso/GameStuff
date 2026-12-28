@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
 use App\Models\Notification;
+use App\Models\User;
 use Carbon\Carbon;
 
 class MarketBotController extends Controller
@@ -87,95 +88,76 @@ class MarketBotController extends Controller
 
             // ── Buy branch
             } elseif ($data['type'] === 'buy') {
-                $transaction = MarketTransaction::with(['item', 'buyer', 'seller'])
-                    ->where('market_item_id', $item->id)
-                    ->where('status', 'pending')
-                    ->first();
+                $notification = DB::transaction(function () use ($data, &$item) {
+                    $item = MarketItem::lockForUpdate()->findOrFail($data['id']);
 
-                if ($transaction) {
-                    $buyer = $transaction->buyer;
-                    $seller = $transaction->seller;
-                    $price = $transaction->price ?? 0;
-                    $itemName = $transaction->item->name ?? 'Unknown Item';
-                    $buyerId = $buyer->id ?? null;
-                    $buyerUsername = $buyer->username ?? 'Unknown Buyer';
+                    // Look the id up first, then lock by primary key so unrelated rows stay free.
+                    // Newest first: older versions left abandoned purchases pending.
+                    $transactionId = MarketTransaction::where('market_item_id', $item->id)
+                        ->where('status', 'pending')
+                        ->latest('id')
+                        ->value('id');
+                    $transaction = MarketTransaction::lockForUpdate()->find($transactionId);
 
-                    if (!$buyerId) {
-                        Log::warning('⚠️ Transaction skipped: Buyer missing', ['transaction_id' => $transaction->id]);
-                        $transaction->status = 'cancelled';
-                        $transaction->save();
+                    // Already settled: the bot reported twice
+                    if ($item->is_sold || !$transaction || $transaction->status !== 'pending') {
+                        return null;
+                    }
 
-                        $item->bot_status = 'holding';
-                        $item->is_sold = false;
+                    $users = User::lockInOrder([$transaction->buyer_id, $transaction->seller_id]);
+                    $buyer = $users->get($transaction->buyer_id);
+                    $seller = $users->get($transaction->seller_id);
+                    $price = $transaction->price;
 
-                    } elseif ($data['status_override'] === 'cancelled') {
-                        // Buyer declined the offer
-                        $transaction->status = 'failed';
-                        $item->bot_status = 'holding';
-                        $item->is_sold = false;
-                        $transaction->save(); 
-
-                    } else {
-                        // --- keep notification outside, so it survives rollback ---
-                        $notification = null;
-
-                        \DB::transaction(function () use ($buyer, $seller, $price, $transaction, &$notification) {
-                            if ($transaction->status === 'pending') {
-                                $transaction->status = 'completed';
-                                $transaction->save();
-
-                                $buyer->decrement('gs_coins', $price);
-                                $seller->increment('gs_coins', $price);
-
-                                $itemName = $transaction->item->name ?? 'Unknown Item';
-                                $buyerUsername = $buyer->username ?? 'Unknown Buyer';
-
-                                \Log::info('Creating purchase notification', [
-                                    'transaction_id' => $transaction->id,
-                                    'buyer_id' => $buyer->id,
-                                    'buyer_username' => $buyerUsername,
-                                    'item_name' => $itemName,
-                                    'price' => $price,
-                                ]);
-
-                                $notification = \App\Models\Notification::create([
-                                    'user_id' => $seller->id,
-                                    'type' => 'purchase',
-                                    'data' => [
-                                        'buyer_id' => $buyer->id,
-                                        'buyer_username' => $buyerUsername,
-                                        'item_name' => $itemName,
-                                        'price' => $price,
-                                        'message' => "Your item \"{$itemName}\" has been purchased by {$buyerUsername} for {$price} GSCoins.",
-                                    ],
-                                    'is_read' => false,
-                                ]);
-                            }
-                        });
-
-                        // --- REAL-TIME EMIT after DB commit (safe) ---
-                        if ($notification) {
-                            try {
-                                $response = Http::post('http://localhost:3000/emit-purchase', [
-                                    'userId' => $seller->id,
-                                    'payload' => $notification->data,
-                                ]);
-
-                                \Log::info("📡 Emit request sent", [
-                                    'seller_id' => $seller->id,
-                                    'status' => $response->status(),
-                                    'body' => $response->body(),
-                                ]);
-                            } catch (\Exception $e) {
-                                \Log::error('❌ Failed to send real-time purchase notification', [
-                                    'error' => $e->getMessage(),
-                                ]);
-                            }
+                    if (!$buyer || $data['status_override'] === 'cancelled') {
+                        if (!$buyer) {
+                            Log::warning('⚠️ Transaction skipped: Buyer missing', ['transaction_id' => $transaction->id]);
                         }
 
-                        $transaction->save();
-                        $item->bot_status = $data['status_override'] ?? 'delivered';
-                        $item->is_sold = true;
+                        $transaction->cancelPurchase();
+                        $item->refresh();
+
+                        return null;
+                    }
+
+                    $buyer->payReservedCoins($seller, $price);
+                    $transaction->update(['status' => 'completed']);
+
+                    $item->bot_status = $data['status_override'] ?? 'delivered';
+                    $item->is_sold = true;
+                    $item->save();
+
+                    return Notification::create([
+                        'user_id' => $seller->id,
+                        'type' => 'purchase',
+                        'data' => [
+                            'buyer_id' => $buyer->id,
+                            'buyer_username' => $buyer->username,
+                            'item_name' => $item->name,
+                            'price' => $price,
+                            'message' => "Your item \"{$item->name}\" has been purchased by {$buyer->username} for {$price} GSCoins.",
+                        ],
+                        'is_read' => false,
+                    ]);
+                }, 3);
+
+                // --- REAL-TIME EMIT after DB commit (safe) ---
+                if ($notification) {
+                    try {
+                        $response = Http::post('http://localhost:3000/emit-purchase', [
+                            'userId' => $notification->user_id,
+                            'payload' => $notification->data,
+                        ]);
+
+                        \Log::info("📡 Emit request sent", [
+                            'seller_id' => $notification->user_id,
+                            'status' => $response->status(),
+                            'body' => $response->body(),
+                        ]);
+                    } catch (\Exception $e) {
+                        \Log::error('❌ Failed to send real-time purchase notification', [
+                            'error' => $e->getMessage(),
+                        ]);
                     }
                 }
 

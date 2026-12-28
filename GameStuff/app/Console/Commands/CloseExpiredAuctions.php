@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use App\Models\AuctionItems;
+use App\Models\AuctionItem;
 // You need to include the Http Facade if your closeAuction function relies on it.
 // Assuming your model is using the Http Facade, it should already be available or imported there.
 // If your model is in fact NOT using Http::post, you can remove the Http::post calls here
@@ -35,7 +35,7 @@ class CloseExpiredAuctions extends Command
         // Get all auctions where listing_status = 1 (active) and end_time has passed
         // We ensure only items that are not already processing/closed are selected,
         // though the model function provides a final check.
-        $auctions = AuctionItems::where('listing_status', 1)
+        $auctions = AuctionItem::where('listing_status', 1)
                                 ->where('end_time', '<=', now())
                                 ->get();
                                 

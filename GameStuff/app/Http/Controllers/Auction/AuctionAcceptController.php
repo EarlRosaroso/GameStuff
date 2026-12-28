@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Auction;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuctionItem;
+use App\Models\AuctionTransaction;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class AuctionAcceptController extends Controller
@@ -43,9 +44,27 @@ class AuctionAcceptController extends Controller
             return back()->with('error', 'You must link your Steam account before claiming.');
         }
 
-        // ✅ Mark item as trading
-        $item->bot_status = 'trading';
-        $item->save();
+        // ✅ Mark item as trading, once, and only if this user has a purchase to settle on delivery
+        $claimed = DB::transaction(function () use ($item, $user) {
+            $locked = AuctionItem::lockForUpdate()->find($item->id);
+
+            $hasPurchase = AuctionTransaction::where('auction_item_id', $item->id)
+                ->where('buyer_id', $user->id)
+                ->where('status', 'pending')
+                ->exists();
+
+            return $locked?->bot_status === 'holding' && $hasPurchase
+                && $locked->update(['bot_status' => 'trading']);
+        });
+
+        if (!$claimed) {
+            $message = 'This auction cannot be claimed right now. It may still be running or already being claimed.';
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $message], 400);
+            }
+            return back()->with('error', $message);
+        }
+        $item->refresh();
 
         $payload = [
             'steam_id'   => $user->steam_id,
@@ -57,8 +76,7 @@ class AuctionAcceptController extends Controller
         ];
 
         try {
-            $response = Http::post('http://localhost:3002/send-offer', $payload);
-            $tradeResponse = $response->json();
+            $tradeResponse = $this->requestOffer('http://localhost:3002', $payload);
 
             Log::info('✅ Auction accept sent to bot', [
                 'item_id' => $item->id,

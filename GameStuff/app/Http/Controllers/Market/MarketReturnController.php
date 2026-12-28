@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Market;
 use App\Http\Controllers\Controller;
 use App\Models\MarketItem;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class MarketReturnController extends Controller
@@ -45,9 +44,20 @@ class MarketReturnController extends Controller
             return back()->with('error', 'You must link your Steam account before returning items.');
         }
 
-        // ✅ Mark the item as trading (lock it)
-        $item->bot_status = 'trading';
-        $item->save();
+        // ✅ Mark the item as trading, unless it was bought since it was read
+        $locked = MarketItem::where('id', $item->id)
+            ->where('bot_status', 'holding')
+            ->where('is_sold', 0)
+            ->update(['bot_status' => 'trading']);
+
+        if (!$locked) {
+            $message = 'Item not found or not eligible for return.';
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $message], 404);
+            }
+            return back()->with('error', $message);
+        }
+        $item->refresh();
 
         // ✅ Prepare bot payload
         $payload = [
@@ -61,8 +71,7 @@ class MarketReturnController extends Controller
 
         try {
             // Adjust port to match your bot (3000 or 3001)
-            $response = Http::post('http://localhost:3001/send-offer', $payload);
-            $tradeResponse = $response->json();
+            $tradeResponse = $this->requestOffer('http://localhost:3001', $payload);
 
             Log::info('✅ Return request sent to bot', [
                 'item_id' => $item->id,

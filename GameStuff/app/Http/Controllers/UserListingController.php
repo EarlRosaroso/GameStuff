@@ -236,11 +236,22 @@ class UserListingController extends Controller
             }
 
             // ✅ Passed all checks — update only required fields
-            $item->listing_status = 1; // Active
-            $item->starting_bid   = $request->starting_bid;
-            $item->current_bid    = $request->starting_bid; // Reset bid to starting
-            $item->end_time       = $request->end_time;
-            $item->save();
+            // Repeat the checks in the update: after a double submit, a bid may have landed since the read
+            $relisted = AuctionItem::where('id', $item->id)
+                ->where('user_id', $user->id)
+                ->where('listing_status', 0)
+                ->where('processing', 0)
+                ->whereNull('highest_bidder_id')
+                ->update([
+                    'listing_status' => 1, // Active
+                    'starting_bid'   => $request->starting_bid,
+                    'current_bid'    => $request->starting_bid, // Reset bid to starting
+                    'end_time'       => \Carbon\Carbon::parse($request->end_time),
+                ]);
+
+            if (!$relisted) {
+                return back()->with('error', 'This item is already active.');
+            }
 
             return back()->with('success', 'Auction relisted successfully.');
 

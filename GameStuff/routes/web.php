@@ -82,6 +82,9 @@ Route::post('/auction/{id}/bid', [AuctionBidController::class, 'placeBid'])
     ->middleware('auth')
     ->name('auction.place-bid');
 
+// Webhook for PayMongo (no login: verified by its signature)
+Route::post('/topup/webhook', [TopUpController::class, 'handleWebhook'])->name('topup.webhook');
+
 // Update user balance
 Route::middleware('auth')->get('/user/balance', function () {
     $user = auth()->user();
@@ -122,9 +125,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         // Payment status pages
         Route::get('/payment-success/{top_up}', [TopUpController::class, 'paymentSuccess'])->name('topup.payment-success');
         Route::get('/payment-failed', [TopUpController::class, 'paymentFailed'])->name('topup.payment-failed');
-        
-        // Webhook for PayMongo
-        Route::post('/webhook', [TopUpController::class, 'handleWebhook'])->name('topup.webhook');
         
         // Get transaction details (for frontend)
         Route::get('/transaction/{top_up}', [TopUpController::class, 'getTransaction'])->name('topup.transaction');

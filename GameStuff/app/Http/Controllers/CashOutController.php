@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\CashOutRequest;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -62,98 +63,90 @@ class CashOutController extends Controller
             'amount.in'             => 'Invalid cashout amount selected.',
         ]);
 
-        $user = Auth::user();
-
-        // Check if there’s an existing pending request
-        $existing = CashOutRequest::where('user_id', $user->id)
-            ->where('status', 'pending')
-            ->exists();
-
-        if ($existing) {
-            return back()->withErrors([
-                'error' => 'You already have a pending cashout request. Please wait for it to be processed.'
-            ]);
-        }
-
-        // Check if user has enough GS Coins
-        if ($user->gs_coins < $request->amount) {
-            return back()->withErrors([
-                'error' => 'Insufficient GS Coins for this cashout.'
-            ]);
-        }
-
-        // Use a transaction for safety
-        DB::beginTransaction();
-
         try {
-            // Deduct from available coins and lock them
-            $user->gs_coins -= $request->amount;
-            $user->locked_gscoins += $request->amount;
-            $user->save();
+            $error = DB::transaction(function () use ($request) {
+                // Lock the user first so simultaneous requests wait here
+                $user = User::lockForUpdate()->findOrFail(Auth::id());
 
-            // Create new cashout request
-            CashOutRequest::create([
-                'user_id'      => $user->id,
-                'gcash_number' => $request->gcash_number,
-                'amount'       => $request->amount,
-                'status'       => 'pending',
-            ]);
+                // Check if there’s an existing pending request
+                $existing = CashOutRequest::where('user_id', $user->id)
+                    ->where('status', 'pending')
+                    ->exists();
 
-            DB::commit();
+                if ($existing) {
+                    return 'You already have a pending cashout request. Please wait for it to be processed.';
+                }
 
-            return redirect()->back()->with('success', 'Cashout request submitted successfully!');
+                // Check if user has enough GS Coins
+                if (!$user->hasSufficientCoins($request->amount)) {
+                    return 'Insufficient GS Coins for this cashout.';
+                }
+
+                // Deduct from available coins and lock them
+                $user->reserveCoins($request->amount);
+
+                // Create new cashout request
+                CashOutRequest::create([
+                    'user_id'      => $user->id,
+                    'gcash_number' => $request->gcash_number,
+                    'amount'       => $request->amount,
+                    'status'       => 'pending',
+                ]);
+            });
         } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->withErrors([
-                'error' => 'Something went wrong while processing your cashout. Please try again.'
-            ]);
+            $error = 'Something went wrong while processing your cashout. Please try again.';
         }
+
+        if ($error) {
+            return back()->withErrors(['error' => $error]);
+        }
+
+        return redirect()->back()->with('success', 'Cashout request submitted successfully!');
     }
     /**
      * Update a cashout request status (admin only)
      */
     public function update(Request $request, $id)
     {
-        $cashout = CashOutRequest::findOrFail($id);
         $validStatuses = ['pending', 'completed', 'rejected'];
 
         if (!in_array($request->status, $validStatuses)) {
             return redirect()->back()->with('error', 'Invalid status value.');
         }
 
-        // Prevent reprocessing an already finalized request
-        if ($cashout->status !== 'pending') {
-            return redirect()->back()->with('error', 'This request has already been processed.');
-        }
+        [$type, $message] = DB::transaction(function () use ($request, $id) {
+            $cashout = CashOutRequest::lockForUpdate()->findOrFail($id);
 
-        $user = $cashout->user;
-
-        if ($request->status === 'completed') {
-            // Deduct locked GS Coins permanently since payout succeeded
-            if ($user->locked_gscoins >= $cashout->amount) {
-                $user->locked_gscoins -= $cashout->amount;
-            } else {
-                return redirect()->back()->with('error', 'Locked GS Coins mismatch. Cannot approve.');
+            // Prevent reprocessing an already finalized request
+            if ($cashout->status !== 'pending') {
+                return ['error', 'This request has already been processed.'];
             }
-            $cashout->status = 'completed';
-            $cashout->save();
-            $user->save();
 
-            return redirect()->back()->with('success', "Cashout request #{$id} has been approved and marked as completed.");
-        }
+            if ($request->status === 'pending') {
+                return ['success', "Cashout request #{$id} status updated."];
+            }
 
-        if ($request->status === 'rejected') {
+            $user = User::lockForUpdate()->findOrFail($cashout->user_id);
+
+            if ($user->locked_gscoins < $cashout->amount) {
+                return ['error', "Locked GS Coins mismatch. Cannot process request #{$id}."];
+            }
+
+            $cashout->update(['status' => $request->status]);
+
+            if ($request->status === 'completed') {
+                // Deduct locked GS Coins permanently since payout succeeded
+                $user->decrement('locked_gscoins', $cashout->amount);
+
+                return ['success', "Cashout request #{$id} has been approved and marked as completed."];
+            }
+
             // Return locked coins to spendable GS Coins
-            $user->locked_gscoins -= $cashout->amount;
-            $user->gs_coins += $cashout->amount;
-            $cashout->status = 'rejected';
-            $cashout->save();
-            $user->save();
+            $user->releaseCoins($cashout->amount);
 
-            return redirect()->back()->with('success', "Cashout request #{$id} has been rejected and GS Coins refunded.");
-        }
+            return ['success', "Cashout request #{$id} has been rejected and GS Coins refunded."];
+        });
 
-        return redirect()->back()->with('success', "Cashout request #{$id} status updated.");
+        return redirect()->back()->with($type, $message);
     }
 }
