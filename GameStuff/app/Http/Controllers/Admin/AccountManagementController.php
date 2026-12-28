@@ -42,7 +42,7 @@ class AccountManagementController extends Controller
             return $user;
         });
 
-        return view('Admin.account-manage', compact('users'));
+        return view('admin.account-manage', compact('users'));
     }
 
     // Apply Ban
