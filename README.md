@@ -1,0 +1,45 @@
+# GameStuff
+
+A marketplace for trading, auctioning and collecting CS2 and Dota 2 items.
+
+| Folder | What it is |
+|---|---|
+| `GameStuff` | Laravel 10 web app (PHP 8.1+) |
+| `GameStuff/python` | Optional AI search service (FastAPI) |
+| `ChatServer` | Socket.IO server for chat, live auctions and notifications |
+| `BNSBot`, `AUCBot` | Steam trade bots for buy/sell and auctions |
+| `schema.sql` | Database structure, without data |
+
+## Setup
+
+Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or later.
+
+1. Create a database named `gamestuff` and import `schema.sql`. The Laravel migrations do not cover every table, so use the schema instead of `php artisan migrate`.
+2. Set up the web app:
+
+   ```
+   cd GameStuff
+   composer install
+   copy .env.example .env
+   php artisan key:generate
+   php artisan storage:link
+   ```
+
+   Then fill in the database, mail, PayMongo and Steam values in `.env`.
+3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
+4. In each bot folder, copy `.env.example` to `.env` and add that bot's Steam login.
+
+## Run
+
+Start each in its own terminal:
+
+```
+cd GameStuff    && php artisan serve
+cd ChatServer   && node chat.js
+cd BNSBot       && node bot1.js
+cd AUCBot       && node bot2.js
+```
+
+The bots ask for a Steam Guard code when they sign in. The site opens at http://127.0.0.1:8000.
+
+For AI search, install `fastapi uvicorn mysql-connector-python thefuzz requests`, then in `GameStuff/python` run `uvicorn api:app --port 8001`. Before starting it, set the `OPENROUTER_API_KEY` environment variable in that terminal, for example in PowerShell: `$env:OPENROUTER_API_KEY = "your-key-here"`.

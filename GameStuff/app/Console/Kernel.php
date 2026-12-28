@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Console;
+
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+
+class Kernel extends ConsoleKernel
+{
+    /**
+     * Define the application's command schedule.
+     */
+    protected function schedule(Schedule $schedule)
+    {
+        // Close expired auctions every hour
+        $schedule->command('auction:close-expired')->hourly();
+
+        // Unlock tradable auction items every hour
+        $schedule->command('items:unlock-tradable')->hourly();
+
+        // Cancel incomplete listings every 5 minutes
+        $schedule->command('items:close-incomplete')->everyFiveMinutes()->withoutOverlapping();
+        
+        // ⭐ Lift expired mute and trade bans once per day
+        $schedule->command('app:unban-expired-users')->daily();
+    }
+
+    protected function commands(): void
+    {
+        $this->load(__DIR__.'/Commands');
+
+        require base_path('routes/console.php');
+    }
+}

@@ -1,33 +1,22 @@
-HELP.md
-target/
-!.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+# Secrets
+.env
+.env.*
+!.env.example
+*.maFile
+maFiles/
+*[Cc]redentials*
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+# Dependencies and generated files
+node_modules/
+vendor/
+!GameStuff/resources/views/vendor/
+__pycache__/
+*.log
 
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
-.vscode/
+# User uploads and database exports
+GameStuff/public/storage
+GameStuff/storage/app/public/*
+!GameStuff/storage/app/public/.gitignore
+*.sql
+!schema.sql
+*.zip

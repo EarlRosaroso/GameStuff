@@ -1,0 +1,220 @@
+{
+  "patch_date": "2025-10-25 21:36:15",
+  "summary": "**Pudge** leads the board with a high visibility pick rate (25.73%), combining strong current performance with an opportunity for future market capitalization. Overall, the list targets high-potential heroes based purely on their current performance metrics for maximum return potential.",
+  "recommended_heroes": [
+    {
+      "hero": "Pudge",
+      "investmentRank": 1,
+      "breakdown": {
+        "winRate": 0.5172,
+        "pickRate": 0.25730000000000003,
+        "existingScore": 2.51,
+        "rawScoreForRanking": 0.7745,
+        "matches": 1704799
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "454",
+          "name": "Hatchet of the Nurgle Champion",
+          "price": 1,
+          "type": "market"
+        }
+      ],
+      "item_id": "454",
+      "recommendedItemName": "Hatchet of the Nurgle Champion",
+      "itemPrice": 1,
+      "itemType": "market"
+    },
+    {
+      "hero": "Juggernaut",
+      "investmentRank": 2,
+      "breakdown": {
+        "winRate": 0.5423,
+        "pickRate": 0.207,
+        "existingScore": 3.2,
+        "rawScoreForRanking": 0.7493,
+        "matches": 1371459
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "448",
+          "name": "Defender of the Ivory Isles",
+          "price": 1,
+          "type": "market"
+        },
+        {
+          "item_id": "450",
+          "name": "Wraps of a Thousand Faces",
+          "price": 1,
+          "type": "market"
+        },
+        {
+          "item_id": "456",
+          "name": "Relic Blade of the Kuur-Ishiminari",
+          "price": 1,
+          "type": "market"
+        }
+      ],
+      "item_id": "448",
+      "recommendedItemName": "Defender of the Ivory Isles",
+      "itemPrice": 1,
+      "itemType": "market"
+    },
+    {
+      "hero": "Earthshaker",
+      "investmentRank": 3,
+      "breakdown": {
+        "winRate": 0.49560000000000004,
+        "pickRate": 0.2484,
+        "existingScore": 2.87,
+        "rawScoreForRanking": 0.744,
+        "matches": 1646224
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "446",
+          "name": "Bracers of the Cavern Luminar",
+          "price": 290,
+          "type": "market"
+        }
+      ],
+      "item_id": "446",
+      "recommendedItemName": "Bracers of the Cavern Luminar",
+      "itemPrice": 290,
+      "itemType": "market"
+    },
+    {
+      "hero": "Lion",
+      "investmentRank": 4,
+      "breakdown": {
+        "winRate": 0.49560000000000004,
+        "pickRate": 0.2446,
+        "existingScore": 2.15,
+        "rawScoreForRanking": 0.7402000000000001,
+        "matches": 1621019
+      },
+      "recommendedItemsList": [],
+      "item_id": null,
+      "recommendedItemName": "No Items Available",
+      "itemPrice": 0.0,
+      "itemType": null
+    },
+    {
+      "hero": "Witch Doctor",
+      "investmentRank": 5,
+      "breakdown": {
+        "winRate": 0.5261,
+        "pickRate": 0.18,
+        "existingScore": 2.43,
+        "rawScoreForRanking": 0.7061,
+        "matches": 1192705
+      },
+      "recommendedItemsList": [],
+      "item_id": null,
+      "recommendedItemName": "No Items Available",
+      "itemPrice": 0.0,
+      "itemType": null
+    },
+    {
+      "hero": "Legion Commander",
+      "investmentRank": 6,
+      "breakdown": {
+        "winRate": 0.528,
+        "pickRate": 0.1744,
+        "existingScore": 2.68,
+        "rawScoreForRanking": 0.7024,
+        "matches": 1155287
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "449",
+          "name": "Halberd of the Equine Emissary",
+          "price": 1,
+          "type": "market"
+        }
+      ],
+      "item_id": "449",
+      "recommendedItemName": "Halberd of the Equine Emissary",
+      "itemPrice": 1,
+      "itemType": "market"
+    },
+    {
+      "hero": "Axe",
+      "investmentRank": 7,
+      "breakdown": {
+        "winRate": 0.5188,
+        "pickRate": 0.18109999999999998,
+        "existingScore": 2.53,
+        "rawScoreForRanking": 0.6999,
+        "matches": 1199805
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "453",
+          "name": "Mask of the Warboss",
+          "price": 1,
+          "type": "market"
+        }
+      ],
+      "item_id": "453",
+      "recommendedItemName": "Mask of the Warboss",
+      "itemPrice": 1,
+      "itemType": "market"
+    },
+    {
+      "hero": "Anti-Mage",
+      "investmentRank": 8,
+      "breakdown": {
+        "winRate": 0.5182,
+        "pickRate": 0.1663,
+        "existingScore": 3.14,
+        "rawScoreForRanking": 0.6845,
+        "matches": 1101991
+      },
+      "recommendedItemsList": [
+        {
+          "item_id": "457",
+          "name": "Sash of Yoskreth",
+          "price": 1,
+          "type": "market"
+        }
+      ],
+      "item_id": "457",
+      "recommendedItemName": "Sash of Yoskreth",
+      "itemPrice": 1,
+      "itemType": "market"
+    },
+    {
+      "hero": "Ogre Magi",
+      "investmentRank": 9,
+      "breakdown": {
+        "winRate": 0.508,
+        "pickRate": 0.1705,
+        "existingScore": 2.64,
+        "rawScoreForRanking": 0.6785,
+        "matches": 1129577
+      },
+      "recommendedItemsList": [],
+      "item_id": null,
+      "recommendedItemName": "No Items Available",
+      "itemPrice": 0.0,
+      "itemType": null
+    },
+    {
+      "hero": "Silencer",
+      "investmentRank": 10,
+      "breakdown": {
+        "winRate": 0.5146000000000001,
+        "pickRate": 0.151,
+        "existingScore": 2.7,
+        "rawScoreForRanking": 0.6656000000000001,
+        "matches": 1000595
+      },
+      "recommendedItemsList": [],
+      "item_id": null,
+      "recommendedItemName": "No Items Available",
+      "itemPrice": 0.0,
+      "itemType": null
+    }
+  ]
+}
