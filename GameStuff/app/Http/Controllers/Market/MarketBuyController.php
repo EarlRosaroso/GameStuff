@@ -5,9 +5,10 @@ namespace App\Http\Controllers\Market;
 use App\Http\Controllers\Controller;
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
+use App\Models\User;
 use App\Events\SomeoneTradingItem;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 
@@ -48,70 +49,51 @@ class MarketBuyController extends Controller
         }
         Cache::put("user_{$user->id}_last_buy", now(), 5);
 
-        // ✅ Atomic check on item status to prevent double purchases
-        $item = MarketItem::where('id', $id)
-            ->where('bot_status', 'holding')
-            ->lockForUpdate()
-            ->first();
-
-        if (!$item) {
-            if ($request->ajax()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'This item is currently unavailable for purchase.'
-                ], 400);
-            }
-            return back()->with('error', 'This item is currently unavailable for purchase.');
-        }
-
-        // ✅ Check if user is buying their own item
-        if ($item->user_id === $user->id) {
-            if ($request->ajax()) {
-                return response()->json(['success' => false, 'message' => 'You cannot buy your own item.'], 400);
-            }
-            return back()->with('error', 'You cannot buy your own item.');
-        }
-
-        // ✅ Check if user has a Steam ID linked
-        if (!$user->steam_id) {
-            if ($request->ajax()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You must link your Steam account before buying.'
-                ], 400);
-            }
-            return back()->with('error', 'You must link your Steam account before buying.');
-        }
-
-        // ✅ Check buyer's gs_coins first
-        if ($user->gs_coins < ($item->price ?? 1)) {
-            if ($request->ajax()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Not enough GS coins to buy this item.'
-                ], 400);
-            }
-            return back()->with('error', 'Not enough GS coins to buy this item.');
-        }
-
-        // ✅ Now mark the item as trading
-        $item->bot_status = 'trading';
-        $item->save();
-
-        // === DEBUG WRAPPER FOR TRANSACTION CREATION ===
+        // ✅ Check the item, reserve the coins and record the purchase as one unit
         try {
-            $transaction = MarketTransaction::create([
-                'market_item_id'   => $item->id,
-                'buyer_id'         => $user->id,
-                'seller_id'        => $item->user_id,
-                'status'           => 'pending',
-                'price'            => $item->price ?? 1,
-                'transaction_type' => 'purchase',
-            ]);
-            Log::info('✅ Transaction created', ['transaction_id' => $transaction->id, 'item_id' => $item->id]);
+            [$error, $item, $transaction] = DB::transaction(function () use ($id, $user) {
+                $item = MarketItem::where('id', $id)
+                    ->where('bot_status', 'holding')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$item) {
+                    return ['This item is currently unavailable for purchase.', null, null];
+                }
+
+                if ($item->user_id === $user->id) {
+                    return ['You cannot buy your own item.', null, null];
+                }
+
+                if (!$user->steam_id) {
+                    return ['You must link your Steam account before buying.', null, null];
+                }
+
+                $buyer = User::lockForUpdate()->findOrFail($user->id);
+                $price = $item->price ?? 1;
+
+                if (!$buyer->hasSufficientCoins($price)) {
+                    return ['Not enough GS coins to buy this item.', null, null];
+                }
+
+                $buyer->reserveCoins($price);
+
+                $item->bot_status = 'trading';
+                $item->save();
+
+                $transaction = MarketTransaction::create([
+                    'market_item_id'   => $item->id,
+                    'buyer_id'         => $user->id,
+                    'seller_id'        => $item->user_id,
+                    'status'           => 'pending',
+                    'price'            => $price,
+                ]);
+
+                return [null, $item, $transaction];
+            });
         } catch (\Exception $e) {
             Log::error('❌ Transaction creation failed', [
-                'item_id' => $item->id,
+                'item_id' => $id,
                 'buyer_id' => $user->id,
                 'error' => $e->getMessage(),
             ]);
@@ -125,6 +107,15 @@ class MarketBuyController extends Controller
             return back()->with('error', 'Transaction creation failed: ' . $e->getMessage());
         }
 
+        if ($error) {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $error], 400);
+            }
+            return back()->with('error', $error);
+        }
+
+        Log::info('✅ Transaction created', ['transaction_id' => $transaction->id, 'item_id' => $item->id]);
+
         $payload = [
             'steam_id'   => $user->steam_id,
             'asset_id'   => $item->steam_asset_id,
@@ -135,8 +126,7 @@ class MarketBuyController extends Controller
         ];
 
         try {
-            $response = Http::post('http://localhost:3001/send-offer', $payload);
-            $tradeResponse = $response->json();
+            $tradeResponse = $this->requestOffer('http://localhost:3001', $payload);
 
             Log::info('✅ Buy request sent to bot', [
                 'item_id' => $item->id,
@@ -149,8 +139,7 @@ class MarketBuyController extends Controller
             $this->safeNotifyOtherViewers($item, $user, $request->input('view_session_id'));
 
         } catch (\Exception $e) {
-            $item->bot_status = 'holding';
-            $item->save();
+            $transaction->cancelPurchase();
 
             Log::error('❌ Failed to contact bot for delivery', [
                 'item_id' => $item->id,

@@ -164,6 +164,43 @@ class User extends Authenticatable
         $this->increment('gs_coins', $amount);
     }
 
+    // gs_coins is spendable; locked_gscoins is reserved and NOT included in it.
+    // Call the methods below on a row locked inside the current transaction.
+
+    /**
+     * Lock users in ascending id order, so concurrent transactions cannot deadlock.
+     */
+    public static function lockInOrder(array $ids)
+    {
+        return static::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+    }
+
+    public function reserveCoins($amount)
+    {
+        $this->deductCoins($amount);
+        $this->increment('locked_gscoins', $amount);
+    }
+
+    public function releaseCoins($amount)
+    {
+        // Never hand back more than is locked: that would create coins
+        $amount = min($amount, $this->locked_gscoins);
+        $this->decrement('locked_gscoins', $amount);
+        $this->addCoins($amount);
+    }
+
+    public function payReservedCoins(User $seller, $amount)
+    {
+        if ($this->locked_gscoins >= $amount) {
+            $this->decrement('locked_gscoins', $amount);
+        } else {
+            // Fallback for purchases made before coins were reserved
+            $this->deductCoins($amount);
+        }
+
+        $seller->addCoins($amount);
+    }
+
     public function profile()
     {
         return $this->hasOne(Profile::class);

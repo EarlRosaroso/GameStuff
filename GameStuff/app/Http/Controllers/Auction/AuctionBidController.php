@@ -48,7 +48,7 @@ class AuctionBidController extends Controller
     try {
         \Log::info('Validating request...');
         $request->validate([
-            'amount' => 'required|numeric|min:1',
+            'amount' => 'required|integer|min:1',
         ]);
 
         $user = $request->user() ?? Auth::user();
@@ -59,7 +59,7 @@ class AuctionBidController extends Controller
             return response()->json(['success' => false, 'message' => 'You must have a linked Steam account to bid.'], 403);
         }
 
-        $amount = (float) $request->input('amount');
+        $amount = (int) $request->input('amount');
         \Log::info('Amount parsed', ['amount' => $amount]);
 
         $result = DB::transaction(function () use ($itemId, $user, $amount) {
@@ -78,43 +78,48 @@ class AuctionBidController extends Controller
                 throw new \Exception("You cannot bid on your own item.");
             }
 
-            if ($item->listing_status === 0) {
-                throw new \Exception("This auction is already closed.");
+            if (!$item->is_active) {
+                throw new \Exception("This auction is not open for bids.");
             }
 
-            $currentBid = (float) ($item->current_bid ?? $item->starting_bid);
+            $currentBid = (int) ($item->current_bid ?? $item->starting_bid);
             \Log::info('Current bid calculated', ['current_bid' => $currentBid]);
 
             if ($amount <= $currentBid) {
                 throw new \Exception("Bid must be higher than the current bid.");
             }
 
-            $availableCoins = $user->gs_coins - $user->locked_gscoins;
-            \Log::info('User balance check', [
-                'gs_coins' => $user->gs_coins,
-                'locked_gscoins' => $user->locked_gscoins,
-                'available_coins' => $availableCoins,
-                'bid_amount' => $amount
-            ]);
-
-            if ($amount > $availableCoins) {
-                throw new \Exception("Insufficient GS Coins.");
-            }
-
+            $isBuyout = $item->buyout_price && $amount >= $item->buyout_price;
             $previousBidderId = $item->highest_bidder_id;
             \Log::info('Previous bidder check', ['previous_bidder_id' => $previousBidderId]);
 
-                // Notify + release GSCoins from previous highest bidder
+            // Notifications lock their user's row too (foreign key), so lock everyone they go to as well
+            $users = User::lockInOrder([
+                $user->id,
+                $previousBidderId,
+                $item->user_id,
+                ...($isBuyout ? AuctionBid::where('auction_item_id', $item->id)->pluck('user_id') : []),
+            ]);
+            $bidder = $users->get($user->id);
+            $prevUser = $users->get($previousBidderId);
+            $prevLockedAmount = $currentBid;
+
+            // Release the bid being replaced first: it may be this bidder's own
+            $prevUser?->releaseCoins($prevLockedAmount);
+
+            \Log::info('User balance check', [
+                'gs_coins' => $bidder->gs_coins,
+                'locked_gscoins' => $bidder->locked_gscoins,
+                'bid_amount' => $amount
+            ]);
+
+            if (!$bidder->hasSufficientCoins($amount)) {
+                throw new \Exception("Insufficient GS Coins.");
+            }
+
+                // Notify the previous highest bidder
                 if ($previousBidderId && $previousBidderId !== $user->id) {
-                    $prevUser = \App\Models\User::find($previousBidderId);
                     if ($prevUser) {
-                        $prevLockedAmount = $item->current_bid ?? $item->starting_bid;
-
-                        // 🔁 Refund their locked coins
-                        $prevUser->locked_gscoins = max(0, $prevUser->locked_gscoins - $prevLockedAmount);
-                        $prevUser->gs_coins += $prevLockedAmount;
-                        $prevUser->save();
-
                         // 🔔 Outbid notification
                         $notif = \App\Models\Notification::create([
                             'user_id' => $prevUser->id,
@@ -144,8 +149,7 @@ class AuctionBidController extends Controller
                 }
 
                 // Lock GSCoins for new bidder
-                $user->locked_gscoins += $amount;
-                $user->save();
+                $bidder->reserveCoins($amount);
 
                 // Save bid
                 $bid = AuctionBid::create([
@@ -160,7 +164,7 @@ class AuctionBidController extends Controller
                 $auctionClosed = false;
 
                 // --- Close by buyout ---
-                if ($item->buyout_price && $amount >= $item->buyout_price) {
+                if ($isBuyout) {
                     $item->listing_status = 0;
                     $item->processing = 1;
                     $auctionClosed = true;
@@ -320,13 +324,12 @@ class AuctionBidController extends Controller
 
             \Log::info('=== BID SUCCESSFUL ===', $result);
 
-            // Calculate new available balance
-            $newAvailableBalance = $user->gs_coins - $user->locked_gscoins;
+            $user->refresh();
 
             return response()->json(array_merge([
                 'success' => true,
-                'new_balance' => $newAvailableBalance, // Add this
-                'gs_coins' => $user->gs_coins, // Total coins
+                'new_balance' => $user->gs_coins, // Add this
+                'gs_coins' => $user->gs_coins, // Spendable coins
                 'locked_gscoins' => $user->locked_gscoins, // Locked coins
             ], $result));
 
@@ -367,18 +370,7 @@ class AuctionBidController extends Controller
             return response()->json(['error' => 'Auction not found'], 404);
         }
 
-        $auction->listing_status = 0; // mark as ended
-        $auction->save();
-
-        // Emit real-time event (via your Node.js socket server)
-        $data = [
-            'auction_id' => $auction->id,
-            'message' => 'The auction has ended!',
-            'winner_id' => $auction->highest_bidder_id,
-        ];
-
-        // Example using HTTP call to Node.js
-        Http::post('http://localhost:3000/auction-ended', $data);
+        $auction->closeAuction();
 
         return response()->json(['success' => true]);
     }

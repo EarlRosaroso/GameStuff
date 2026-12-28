@@ -13,7 +13,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         // Close expired auctions every hour
-        $schedule->command('auction:close-expired')->hourly();
+        $schedule->command('app:close-expired-auctions')->hourly();
 
         // Unlock tradable auction items every hour
         $schedule->command('items:unlock-tradable')->hourly();

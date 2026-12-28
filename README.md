@@ -25,7 +25,7 @@ Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or l
    php artisan storage:link
    ```
 
-   Then fill in the database, mail, PayMongo and Steam values in `.env`.
+   Then fill in the database, mail, PayMongo and Steam values in `.env`. `PAYMONGO_WEBHOOK_SECRET` is the secret PayMongo returns when you register the webhook `https://<your-domain>/topup/webhook` for `payment.paid`; without it every webhook is refused.
 3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
 4. In each bot folder, copy `.env.example` to `.env` and add that bot's Steam login.
 
@@ -41,5 +41,18 @@ cd AUCBot       && node bot2.js
 ```
 
 The bots ask for a Steam Guard code when they sign in. The site opens at http://127.0.0.1:8000.
+
+To close expired auctions every hour, also keep `php artisan schedule:work` running in `GameStuff`.
+
+## Test
+
+Create an empty database named `gamestuff_test` (the tests load `schema.sql` into it and refuse to run on any other database), then:
+
+```
+cd GameStuff
+php artisan test
+```
+
+## AI search
 
 For AI search, install `fastapi uvicorn mysql-connector-python thefuzz requests`, then in `GameStuff/python` run `uvicorn api:app --port 8001`. Before starting it, set the `OPENROUTER_API_KEY` environment variable in that terminal, for example in PowerShell: `$env:OPENROUTER_API_KEY = "your-key-here"`.

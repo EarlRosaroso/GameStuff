@@ -6,7 +6,7 @@ use Illuminate\Console\Command;
 use App\Models\AuctionItems;
 use Carbon\Carbon;
 
-class UnlockAuctionItems extends Command
+class UnlockTradableItems extends Command
 {
     protected $signature = 'auction:unlock-tradable';
     protected $description = 'Unlock auction items whose trade lock has expired';

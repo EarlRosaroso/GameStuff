@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB; // Added for transactions
 use Illuminate\Support\Facades\Http; // Added for real-time emitters
+use Illuminate\Support\Facades\Log;
 use App\Models\User; // Explicitly used in closeAuction
 use App\Models\AuctionBid; // Explicitly used in closeAuction
 use App\Models\AuctionTransaction; // Explicitly used in closeAuction
@@ -111,91 +112,49 @@ class AuctionItem extends Model
     }
 
     /**
-     * Handles the complete process of closing an auction (status update, coin refunds, notifications).
+     * Handles the complete process of closing an auction (status update, transaction, notifications).
+     * The winner's coins stay reserved until the bot delivers the item; losers were released when outbid.
      */
     public function closeAuction()
     {
-        // Prevent re-closing an already closed or processing auction
-        if ($this->listing_status === 0 || $this->processing === 1) {
-            return;
-        }
+        $closed = DB::transaction(function () {
+            // Re-read under a lock so closing twice does nothing the second time
+            $item = self::lockForUpdate()->findOrFail($this->id);
 
-        // --- Database Transaction (Atomicity of Coin/Status Updates) ---
-        DB::transaction(function () {
-            // Step 1: Lock the item and update status
-            $this->lockForUpdate(); // Ensure no parallel processes interfere
-            $this->listing_status = 0;
-            $this->processing = 1;
-            $this->save();
-
-            $winner = $this->highest_bidder_id ? User::find($this->highest_bidder_id) : null;
-            $finalAmount = (float)($this->current_bid ?? $this->starting_bid);
-
-            // --- Handle 'No Bids' Scenario ---
-            if (!$winner) {
-                // Send seller a 'no bids' notification (or handle item return)
-                Notification::create([
-                    'user_id' => $this->user_id,
-                    'type' => 'auction_end_seller',
-                    'data' => json_encode([
-                        'item' => $this->name,
-                        'item_id' => $this->id,
-                        'winner' => null,
-                        'amount' => 0,
-                        'message' => "Your auction for '{$this->name}' has ended with no bids."
-                    ]),
-                    'is_read' => false,
-                ]);
-                return; // Exit transaction if no winner
+            if ($item->listing_status != 1 || $item->processing) {
+                return false;
             }
 
-            // --- Handle Winner/Loser Scenarios (Bids were placed) ---
-            
-            // 1. Create Auction Transaction (only if not a Buyout already handled in placeBid)
-            // This prevents duplicate transactions if the item was bought out instantly.
-            if (AuctionTransaction::where('auction_item_id', $this->id)->doesntExist()) {
-                 AuctionTransaction::create([
-                    'auction_item_id' => $this->id,
+            $winner = $item->highest_bidder_id
+                ? User::lockInOrder([$item->highest_bidder_id, $item->user_id])->get($item->highest_bidder_id)
+                : null;
+
+            $item->listing_status = 0;
+            $item->processing = $winner ? 1 : 0; // without a winner the seller can relist or return it
+            $item->save();
+
+            // Buyouts already created their transaction in placeBid
+            if ($winner && AuctionTransaction::where('auction_item_id', $item->id)->doesntExist()) {
+                AuctionTransaction::create([
+                    'auction_item_id' => $item->id,
                     'buyer_id'        => $winner->id,
-                    'seller_id'       => $this->user_id,
-                    'price'           => $finalAmount,
+                    'seller_id'       => $item->user_id,
+                    'price'           => $item->current_bid ?? $item->starting_bid,
                     'status'          => 'pending',
                 ]);
             }
-            
-            // 2. Refund Losers' Locked Coins
-            $losers = AuctionBid::where('auction_item_id', $this->id)
-                ->where('user_id', '!=', $winner->id)
-                ->distinct()
-                ->pluck('user_id');
 
-            // Find the highest bid amount for each loser to determine how much to refund
-            $bidAmountsToRefund = AuctionBid::where('auction_item_id', $this->id)
-                ->whereIn('user_id', $losers)
-                ->groupBy('user_id')
-                ->selectRaw('user_id, MAX(amount) as max_bid_amount')
-                ->get();
-                
-            foreach ($bidAmountsToRefund as $bidData) {
-                // We must retrieve the user here to lock their row
-                $loser = User::find($bidData->user_id);
-                $refundAmount = (float)$bidData->max_bid_amount;
+            return true;
+        });
 
-                if ($loser) {
-                    $loser->lockForUpdate(); // Lock the loser's row
-                    
-                    // Refund: Move coins from locked_gscoins back to gs_coins
-                    $loser->locked_gscoins = max(0, $loser->locked_gscoins - $refundAmount);
-                    $loser->gs_coins += $refundAmount;
-                    $loser->save();
-                }
-            }
-        }); // End of DB::transaction
-
-        // --- Notifications and Real-time Emitter (Outside the transaction) ---
         // Refresh the model to ensure all attributes reflect the committed transaction
         $this->refresh();
 
+        if (!$closed) {
+            return;
+        }
+
+        // --- Notifications and Real-time Emitter (Outside the transaction) ---
         $winner = $this->highest_bidder_id ? User::find($this->highest_bidder_id) : null;
         $finalAmount = (float)($this->current_bid ?? $this->starting_bid);
         $sellerName = $this->user->username ?? 'Unknown';
@@ -216,7 +175,7 @@ class AuctionItem extends Model
                 'is_read' => false,
             ]);
 
-            Http::post('http://localhost:3000/emit-auction', [
+            $this->emit('emit-auction', [
                 'userId' => $winner->id,
                 'type' => $winNotif->type,
                 'payload'=> json_decode($winNotif->data, true),
@@ -231,20 +190,21 @@ class AuctionItem extends Model
                 'item' => $this->name,
                 'item_id' => $this->id,
                 'winner' => $winner->username ?? 'No bids',
-                'amount' => $finalAmount,
-                // FIX: Use concatenation here to avoid potential IDE syntax highlighting errors.
-                'message' => "Your auction for '{$this->name}' has ended. Winner: " . ($winner->username ?? 'No bids') . " ({$finalAmount} GSCoins)."
+                'amount' => $winner ? $finalAmount : 0,
+                'message' => $winner
+                    ? "Your auction for '{$this->name}' has ended. Winner: {$winner->username} ({$finalAmount} GSCoins)."
+                    : "Your auction for '{$this->name}' has ended with no bids."
             ]),
             'is_read' => false,
         ]);
 
-        Http::post('http://localhost:3000/emit-auction', [
+        $this->emit('emit-auction', [
             'userId' => $this->user_id,
             'type' => $sellerNotif->type,
             'payload'=> json_decode($sellerNotif->data, true),
         ]);
 
-        // Losers Notifications (The refund was done in the transaction)
+        // Losers Notifications (their coins were released when they were outbid)
         $losers = AuctionBid::where('auction_item_id', $this->id)
             ->where('user_id', '!=', $winner->id ?? 0)
             ->distinct()
@@ -265,7 +225,7 @@ class AuctionItem extends Model
                 'is_read' => false,
             ]);
 
-            Http::post('http://localhost:3000/emit-auction', [
+            $this->emit('emit-auction', [
                 'userId' => $loserId,
                 'type' => $loseNotif->type,
                 'payload'=> json_decode($loseNotif->data, true),
@@ -274,8 +234,20 @@ class AuctionItem extends Model
 
         // Emit reload event
         usleep(500_000); // 0.5s delay
-        Http::post('http://localhost:3000/emit-auction-finished', [
+        $this->emit('emit-auction-finished', [
             'auctionId' => $this->id,
         ]);
+    }
+
+    /**
+     * Real-time events are optional: the auction is already closed, so a chat server outage must not stop the rest.
+     */
+    private function emit($event, array $data)
+    {
+        try {
+            Http::post("http://localhost:3000/{$event}", $data);
+        } catch (\Exception $e) {
+            Log::error('Failed to emit auction event', ['event' => $event, 'error' => $e->getMessage()]);
+        }
     }
 }

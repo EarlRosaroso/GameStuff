@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\AuctionItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Http;
 
 class AuctionReturnController extends Controller
 {
@@ -45,9 +44,20 @@ class AuctionReturnController extends Controller
             return back()->with('error', 'You must link your Steam account before returning auction items.');
         }
 
-        // ✅ Lock the item
-        $item->bot_status = 'trading';
-        $item->save();
+        // ✅ Lock the item, unless a bidder's coins are reserved for it (checked in the update so a bid cannot slip in)
+        $locked = AuctionItem::where('id', $item->id)
+            ->where('bot_status', 'holding')
+            ->whereNull('highest_bidder_id')
+            ->update(['bot_status' => 'trading']);
+
+        if (!$locked) {
+            $message = 'This item already has a bidder — cannot return.';
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $message], 400);
+            }
+            return back()->with('error', $message);
+        }
+        $item->refresh();
 
         // ✅ Prepare bot payload
         $payload = [
@@ -60,8 +70,7 @@ class AuctionReturnController extends Controller
         ];
 
         try {
-            $response = Http::post('http://localhost:3002/send-offer', $payload);
-            $tradeResponse = $response->json();
+            $tradeResponse = $this->requestOffer('http://localhost:3002', $payload);
 
             Log::info('✅ Auction return request sent to bot', [
                 'item_id' => $item->id,

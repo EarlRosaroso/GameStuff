@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auction;
 use App\Http\Controllers\Controller;
 use App\Models\AuctionItem;
 use App\Models\AuctionBid;
-use App\Models\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
@@ -218,77 +217,12 @@ class AuctionItemController extends Controller
     {
         $auction = AuctionItem::with(['highestBidder', 'user'])->findOrFail($id);
         
-        // Update auction status to ended
-        $auction->update(['listing_status' => 0]);
-        
-        $winnerMessage = null;
-        
-        // Broadcast winner announcement if there's a highest bidder
-        if ($auction->highest_bidder_id) {
-            $winner = $auction->highestBidder;
-            $seller = $auction->user;
-            $winnerMessage = "Congratulations to <strong>{$winner->username}</strong> who won this item with a bid of " . 
-                           number_format($auction->current_bid) . " GSCoins!";
-            
-            // Create notification for the WINNER
-            Notification::create([
-                'user_id' => $winner->id,
-                'type' => 'auction_won',
-                'data' => [
-                    'seller' => $seller->username,
-                    'seller_id' => $seller->id,
-                    'amount' => $auction->current_bid,
-                    'item' => $auction->name,
-                    'item_id' => $auction->id,
-                    'message' => "You won the auction \"{$auction->name}\" from {$seller->username} for " . number_format($auction->current_bid) . " GSCoins."
-                ],
-                'is_read' => false,
-            ]);
-
-            // Create notification for the SELLER
-            Notification::create([
-                'user_id' => $seller->id,
-                'type' => 'auction_end_seller',
-                'data' => [
-                    'winner' => $winner->username,
-                    'winner_id' => $winner->id,
-                    'amount' => $auction->current_bid,
-                    'item' => $auction->name,
-                    'item_id' => $auction->id,
-                    'message' => "Your auction \"{$auction->name}\" ended. {$winner->username} won with a bid of " . number_format($auction->current_bid) . " GSCoins."
-                ],
-                'is_read' => false,
-            ]);
-
-            // Notify other bidders that they lost
-            $otherBidders = AuctionBid::where('auction_item_id', $auction->id)
-                ->where('user_id', '!=', $winner->id)
-                ->with('user')
-                ->get()
-                ->pluck('user')
-                ->unique();
-
-            foreach ($otherBidders as $bidder) {
-                Notification::create([
-                    'user_id' => $bidder->id,
-                    'type' => 'auction_lost',
-                    'data' => [
-                        'winner' => $winner->username,
-                        'winner_id' => $winner->id,
-                        'amount' => $auction->current_bid,
-                        'item' => $auction->name,
-                        'item_id' => $auction->id,
-                        'message' => "You lost the auction \"{$auction->name}\". Final winning bid: " . number_format($auction->current_bid) . " GSCoins by {$winner->username}."
-                    ],
-                    'is_read' => false,
-                ]);
-            }
-        }
+        $auction->closeAuction();
 
         return response()->json([
             'success' => true,
             'message' => 'Auction ended successfully',
-            'winner_message' => $winnerMessage,
+            'winner_message' => $auction->winner_message,
             'auction' => $auction
         ]);
     }

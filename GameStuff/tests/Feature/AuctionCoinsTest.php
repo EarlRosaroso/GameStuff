@@ -1,0 +1,373 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuctionItem;
+use App\Models\AuctionTransaction;
+use App\Models\Notification;
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Console\Scheduling\Schedule;
+use Laravel\Sanctum\Sanctum;
+
+class AuctionCoinsTest extends CoinTestCase
+{
+    private function botReports(AuctionItem $item, ?string $status = null)
+    {
+        return $this->postJson('/api/auction-bot/update-status-auction', [
+            'id' => $item->id, 'type' => 'buy', 'status_override' => $status,
+        ]);
+    }
+
+    private function claim(User $winner, AuctionItem $item)
+    {
+        return $this->actingAs($winner->fresh())
+            ->postJson("/auction/{$item->id}/receive", [], ['X-Requested-With' => 'XMLHttpRequest']);
+    }
+
+    private function notificationCount(AuctionItem $item, string $type): int
+    {
+        return Notification::where('type', $type)->get()
+            ->filter(fn ($n) => json_decode($n->data, true)['item_id'] === $item->id)
+            ->count();
+    }
+
+    public function test_outbid_returns_exactly_the_reserved_coins(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller);
+
+        $this->bid($a, $item, 40)->assertOk()
+            ->assertJson(['new_balance' => 60, 'gs_coins' => 60, 'locked_gscoins' => 40]);
+        $this->assertCoins($a, 60, 40);
+
+        $this->bid($b, $item, 50)->assertOk();
+        $this->assertCoins($a, 100, 0);
+        $this->assertCoins($b, 50, 50);
+    }
+
+    public function test_full_auction_conserves_coins_and_the_winner_pays_once(): void
+    {
+        [$seller, $a, $b, $c] = [$this->user(5), $this->user(100), $this->user(200), $this->user(300)];
+        $item = $this->auction($seller);
+        $total = $this->totalCoins();
+
+        $this->bid($a, $item, 20)->assertOk();
+        $this->bid($b, $item, 30)->assertOk();
+        $this->bid($a, $item, 40)->assertOk();
+        $this->bid($c, $item, 150)->assertOk();
+        $this->assertSame($total, $this->totalCoins());
+
+        $item->closeAuction();
+        $this->assertSame($total, $this->totalCoins());
+        $this->assertCoins($c, 150, 150);
+
+        $this->claim($c, $item)->assertOk();
+        $this->botReports($item)->assertOk();
+        $this->botReports($item)->assertOk(); // the bot may report twice
+
+        $this->assertCoins($seller, 155, 0);
+        $this->assertCoins($a, 100, 0);
+        $this->assertCoins($b, 200, 0);
+        $this->assertCoins($c, 150, 0);
+        $this->assertSame($total, $this->totalCoins());
+        $this->assertSame('delivered', $item->fresh()->bot_status);
+        $this->assertTrue($item->fresh()->is_sold);
+        $this->assertSame(['completed'], AuctionTransaction::where('auction_item_id', $item->id)->pluck('status')->all());
+    }
+
+    public function test_raising_your_own_bid_only_reserves_the_new_amount(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $item = $this->auction($seller);
+
+        $this->bid($a, $item, 60)->assertOk();
+        $this->bid($a, $item, 100)->assertOk();
+        $this->assertCoins($a, 0, 100);
+
+        $this->bid($a, $item, 101)->assertStatus(422);
+        $this->assertCoins($a, 0, 100);
+    }
+
+    public function test_bid_is_refused_without_enough_spendable_coins(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100, 500), $this->user(100)];
+        $item = $this->auction($seller);
+
+        $this->bid($b, $item, 20)->assertOk();
+        $this->bid($a, $item, 101)->assertStatus(422);
+        $this->bid($a, $item, 50.5)->assertStatus(422);
+
+        $this->assertCoins($a, 100, 500);
+        $this->assertCoins($b, 80, 20); // the refused bid released nothing
+    }
+
+    public function test_inactive_auctions_reject_bids(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+
+        foreach ([
+            ['listing_status' => 0],
+            ['listing_status' => null],
+            ['end_time' => now()->subMinute()],
+            ['bot_status' => 'trading'],
+            ['bot_status' => 'pending'],
+        ] as $attributes) {
+            $this->bid($a, $this->auction($seller, $attributes), 50)->assertStatus(422);
+        }
+
+        $this->assertCoins($a, 100, 0);
+    }
+
+    public function test_buyout_closes_and_settles(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller, ['buyout_price' => 80]);
+
+        $this->bid($a, $item, 20)->assertOk();
+        $this->bid($b, $item, 80)->assertOk()->assertJson(['closed' => true]);
+        $this->bid($a, $item, 90)->assertStatus(422);
+        $item->closeAuction(); // already closed
+
+        $this->assertCoins($a, 100, 0);
+        $this->assertCoins($b, 20, 80);
+        $this->assertSame(1, AuctionTransaction::where('auction_item_id', $item->id)->count());
+        $this->assertSame(1, $this->notificationCount($item, 'auction_won'));
+
+        $this->botReports($item)->assertOk();
+        $this->assertCoins($b, 20, 0);
+        $this->assertCoins($seller, 80, 0);
+    }
+
+    public function test_closing_twice_does_nothing_the_second_time(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller);
+        $this->bid($a, $item, 20)->assertOk();
+        $this->bid($b, $item, 30)->assertOk();
+
+        $stale = AuctionItem::find($item->id); // loaded before the first close, like a racing request
+        $item->closeAuction();
+        $stale->closeAuction();
+
+        $this->assertSame(1, AuctionTransaction::where('auction_item_id', $item->id)->count());
+        foreach (['auction_won', 'auction_end_seller', 'auction_lost'] as $type) {
+            $this->assertSame(1, $this->notificationCount($item, $type), $type);
+        }
+        $this->assertCoins($a, 100, 0);
+        $this->assertCoins($b, 70, 30);
+    }
+
+    public function test_both_end_auction_routes_close_the_auction(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $web = $this->auction($seller);
+        $api = $this->auction($seller);
+        $this->bid($a, $web, 20)->assertOk();
+        $this->bid($a, $api, 30)->assertOk();
+
+        $this->actingAs($seller)->postJson("/auction/{$web->id}/end")->assertOk()
+            ->assertJsonStructure(['success', 'message', 'winner_message', 'auction' => ['id', 'user', 'highest_bidder']])
+            ->assertJsonPath('winner_message', "Congratulations to <strong>{$a->username}</strong> who won this item with a bid of 20 GSCoins!");
+        Sanctum::actingAs($seller);
+        $this->postJson("/api/auction/{$api->id}/end")->assertOk()->assertExactJson(['success' => true]);
+
+        foreach ([$web, $api] as $item) {
+            $this->assertEquals(0, $item->fresh()->listing_status);
+            $this->assertSame(1, AuctionTransaction::where('auction_item_id', $item->id)->where('status', 'pending')->count());
+            $this->assertSame(1, $this->notificationCount($item, 'auction_won'));
+            $this->assertSame(1, $this->notificationCount($item, 'auction_end_seller'));
+        }
+    }
+
+    public function test_scheduled_command_closes_only_expired_auctions(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $expired = $this->auction($seller);
+        $running = $this->auction($seller);
+        $this->bid($a, $expired, 20)->assertOk();
+        $expired->update(['end_time' => now()->subMinute()]);
+
+        $this->artisan('app:close-expired-auctions')->assertSuccessful();
+
+        $this->assertEquals(0, $expired->fresh()->listing_status);
+        $this->assertSame(1, AuctionTransaction::where('auction_item_id', $expired->id)->count());
+        $this->assertEquals(1, $running->fresh()->listing_status);
+
+        $scheduled = collect(app(Schedule::class)->events())
+            ->filter(fn ($event) => str_ends_with($event->command, ' app:close-expired-auctions'));
+        $this->assertCount(1, $scheduled);
+    }
+
+    public function test_cancelled_trade_keeps_the_reservation_and_can_be_claimed_again(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $item = $this->auction($seller);
+        $this->bid($a, $item, 40)->assertOk();
+        $item->closeAuction();
+
+        $this->claim($a, $item)->assertOk();
+        $this->botReports($item, 'cancelled')->assertOk();
+        $this->assertCoins($a, 60, 40);
+        $this->assertSame('holding', $item->fresh()->bot_status);
+        $this->assertSame('pending', AuctionTransaction::where('auction_item_id', $item->id)->value('status'));
+
+        $this->claim($a, $item)->assertOk();
+        $this->botReports($item)->assertOk();
+        $this->botReports($item, 'cancelled')->assertOk(); // a late report changes nothing
+        $this->assertCoins($a, 60, 0);
+        $this->assertCoins($seller, 40, 0);
+        $this->assertSame('delivered', $item->fresh()->bot_status);
+    }
+
+    private function offersSent(): int
+    {
+        return Http::recorded(fn ($request) => str_ends_with($request->url(), ':3002/send-offer'))->count();
+    }
+
+    public function test_only_the_winner_of_a_closed_auction_can_claim_and_only_once(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller);
+        $total = $this->totalCoins();
+        $this->bid($b, $item, 20)->assertOk();
+        $this->bid($a, $item, 40)->assertOk();
+
+        $this->claim($a, $item)->assertStatus(400)->assertJson(['success' => false]); // still running
+        $this->assertSame('holding', $item->fresh()->bot_status);
+        $this->assertSame(0, $this->offersSent());
+
+        $item->closeAuction();
+        $this->claim($b, $item)->assertStatus(403);
+        $this->assertSame(0, $this->offersSent());
+        $this->claim($a, $item)->assertOk()->assertJson(['success' => true]);
+        $this->claim($a, $item)->assertStatus(404);
+        $this->assertSame(1, $this->offersSent());
+
+        $this->botReports($item)->assertOk();
+        $this->assertCoins($a, 60, 0);
+        $this->assertCoins($b, 100, 0);
+        $this->assertCoins($seller, 40, 0);
+        $this->assertSame($total, $this->totalCoins());
+    }
+
+    public function test_claim_and_return_can_be_retried_when_no_offer_is_sent(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $won = $this->auction($seller);
+        $this->bid($a, $won, 40)->assertOk();
+        $won->closeAuction();
+        $unsold = $this->auction($seller);
+        $return = fn () => $this->actingAs($seller)
+            ->postJson("/auction/{$unsold->id}/return", [], ['X-Requested-With' => 'XMLHttpRequest']);
+
+        foreach ([400, 500] as $status) {
+            $this->fakeServers(null, Http::response(['error' => 'Failed to send offer'], $status));
+            $this->claim($a, $won)->assertStatus(500);
+            $return()->assertStatus(500);
+            $this->assertSame('holding', $won->fresh()->bot_status);
+            $this->assertSame('holding', $unsold->fresh()->bot_status);
+            $this->assertCoins($a, 60, 40);
+        }
+
+        // On a timeout the offer may still go out, so the item stays in trading
+        $this->fakeServers(null, fn () => throw new ConnectionException('cURL error 28: Operation timed out'));
+        $this->claim($a, $won)->assertOk();
+        $return()->assertOk();
+        $this->assertSame('trading', $won->fresh()->bot_status);
+        $this->assertSame('trading', $unsold->fresh()->bot_status);
+
+        $this->botReports($won)->assertOk();
+        $this->assertCoins($a, 60, 0);
+        $this->assertCoins($seller, 40, 0);
+    }
+
+    public function test_delivery_report_without_a_transaction_changes_nothing(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $item = $this->auction($seller);
+        $this->bid($a, $item, 40)->assertOk();
+        $before = $item->fresh()->getAttributes();
+
+        $this->botReports($item);
+
+        $this->assertSame($before, $item->fresh()->getAttributes());
+        $this->assertCoins($a, 60, 40);
+        $this->assertCoins($seller, 0, 0);
+    }
+
+    public function test_settling_an_old_unreserved_win_never_goes_negative(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100, 10)];
+        $item = $this->auction($seller, ['listing_status' => 0, 'bot_status' => 'trading', 'highest_bidder_id' => $a->id]);
+        AuctionTransaction::create([
+            'auction_item_id' => $item->id, 'buyer_id' => $a->id, 'seller_id' => $seller->id,
+            'price' => 150, 'status' => 'pending',
+        ]);
+
+        $this->botReports($item)->assertStatus(500);
+        $this->assertCoins($a, 100, 10);
+        $this->assertCoins($seller, 0, 0);
+        $this->assertSame('trading', $item->fresh()->bot_status);
+
+        $a->update(['gs_coins' => 150]);
+        $this->botReports($item)->assertOk();
+        $this->assertCoins($a, 0, 10);
+        $this->assertCoins($seller, 150, 0);
+    }
+
+    public function test_seller_cannot_take_the_item_back_from_a_bidder(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $item = $this->auction($seller);
+        $return = fn () => $this->actingAs($seller)
+            ->postJson("/auction/{$item->id}/return", [], ['X-Requested-With' => 'XMLHttpRequest']);
+
+        $this->bid($a, $item, 40)->assertOk();
+        $return()->assertStatus(400);
+        $this->assertSame('holding', $item->fresh()->bot_status);
+
+        $item->fresh()->update(['highest_bidder_id' => null]);
+        $return()->assertOk();
+        $this->assertSame('trading', $item->fresh()->bot_status);
+    }
+
+    public function test_auction_without_bids_can_be_relisted(): void
+    {
+        $seller = $this->user();
+        $item = $this->auction($seller);
+        $item->closeAuction();
+        $this->assertSame(1, $this->notificationCount($item, 'auction_end_seller'));
+
+        $this->actingAs($seller)->post("/user/auction/relist/{$item->id}", [
+            'starting_bid' => 15, 'end_time' => now()->addDays(2)->toDateTimeString(),
+        ])->assertSessionHas('success');
+        $this->assertTrue($item->fresh()->is_active);
+    }
+
+    public function test_double_submitted_relist_cannot_overwrite_a_bid(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller, ['listing_status' => 0]);
+
+        // The first relist and a bid land right after the second relist has read the item
+        $raced = false;
+        AuctionItem::retrieved(function () use (&$raced, $a, $item) {
+            if (!$raced) {
+                $raced = true;
+                AuctionItem::whereKey($item->id)->update(['listing_status' => 1]);
+                $this->bid($a, $item, 40)->assertOk();
+            }
+        });
+
+        $this->actingAs($seller)->post("/user/auction/relist/{$item->id}", [
+            'starting_bid' => 15, 'end_time' => now()->addDays(2)->toDateTimeString(),
+        ])->assertSessionHas('error');
+
+        $this->assertTrue($raced);
+        $this->assertSame(40, $item->fresh()->current_bid);
+        $this->bid($b, $item, 50)->assertOk();
+        $this->assertCoins($a, 100, 0);
+    }
+}
