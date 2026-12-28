@@ -1,0 +1,167 @@
+// Run with: node --test views.test.js. Runs the HTML-building code of the Blade pages with hostile values.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const vm = require('node:vm');
+const { readFileSync } = require('node:fs');
+
+const read = (file) => readFileSync(`${__dirname}/GameStuff/${file}`, 'utf8').replaceAll('\r\n', '\n');
+const view = (name) => read(`resources/views/${name}.blade.php`);
+const helper = read('public/js/escape-html.js');
+
+const HOSTILE = [
+  '"><img src=x onerror=alert(1)>', "'-alert(1)-'", "' onmouseover='alert(1)", '</script><script>alert(1)</script>',
+  '`" onfocus=alert(1) x="', 'javascript:alert(1)', '../../logout?', "Tom & Jerry's", '&lt;b&gt;',
+];
+
+const decode = (html) => html.replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
+// The tags and attribute names, without the attribute values: user text may never change these
+const structure = (html) => (html.match(/<(?:"[^"]*"|'[^']*'|[^'">])*>/g) || []).map((tag) => tag.replace(/"[^"]*"|'[^']*'/g, '""'));
+
+// render(value) returns the HTML made when every user-controlled field holds that value
+function assertSafe(name, render) {
+  const expected = structure(render('plain'));
+  assert.ok(render('plain').includes('plain'), `${name}: the value is not shown`);
+  for (const value of HOSTILE) {
+    const html = render(value);
+    assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
+    assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market-history)\b[^?]*|#|{{.*}})$/, name);
+  }
+}
+
+test('escapeHtml also works inside quoted attributes', () => {
+  const escape = (value) => vm.runInNewContext(`${helper};escapeHtml(value)`, { value });
+  assertSafe('helper', (value) => `<a title="${escape(value)}" class='${escape(value)}'>${escape(value)}</a>`);
+  assert.deepStrictEqual([null, undefined, 0].map(escape), ['', '', '0']);
+});
+
+// --- NOTIFICATION LISTS: the whole function runs ---
+function element() {
+  return {
+    innerHTML: '', textContent: '0', style: {}, children: [], classList: { add() {}, remove() {}, toggle() {} },
+    appendChild(child) { this.children.push(child); },
+    prepend(child) { this.children.push(child); },
+    addEventListener(event, handler) { this[event] = handler; },
+  };
+}
+
+// Code from its first line to the closing line with the same indentation
+function block(source, start) {
+  const from = source.indexOf(start);
+  assert.notStrictEqual(from, -1, start);
+  const indent = source.slice(source.lastIndexOf('\n', from) + 1, from);
+  return source.slice(from, source.indexOf(`\n${indent}}`, from)) + `\n${indent}}`;
+}
+
+function page(rows) {
+  const list = element();
+  const errors = [];
+  const context = vm.createContext({
+    list, errors, window: { location: {} }, console: { log() {}, error: (...args) => errors.push(args) },
+    document: { querySelector: () => list, getElementById: element, createElement: element },
+    fetch: async () => ({ ok: true, json: async () => rows }),
+  });
+  vm.runInContext(helper, context);
+  return context;
+}
+
+const FIELDS = [
+  'from_user_id', 'from_username', 'message', 'link', 'item_name', 'buyer_username', 'price', 'bidder', 'amount', 'item', 'item_id',
+  'appid', 'classid', 'instanceid', 'steam_asset_id', 'new_bidder', 'new_amount', 'prev_amount', 'winner', 'seller', 'created_at',
+  'report_id', 'reporter_id', 'reporter_name', 'report_type', 'report_link',
+];
+const notification = (type, value) => ({ ...Object.fromEntries(FIELDS.map((field) => [field, value])), type });
+
+async function renderList(name, rows) {
+  const context = page(rows);
+  const source = view(name);
+  vm.runInContext(block(source, 'function formatTimeAgo') + block(source, 'async function loadNotifications'), context);
+  await vm.runInContext('loadNotifications()', context);
+  assert.deepStrictEqual(context.errors, []);
+  assert.strictEqual(context.list.children.length, rows.length);
+  return context;
+}
+
+for (const name of ['components/header', 'user/topup-page']) {
+  test(`${name}: notifications`, async () => {
+    const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'system', 'something_else'];
+    for (const type of types) {
+      for (const message of [undefined, null]) { // null: the page builds the text itself
+        if (message === null && !type.includes('purchase')) continue;
+        const html = {};
+        for (const value of ['plain', ...HOSTILE]) {
+          const row = notification(type, value);
+          if (message === null) row.message = null;
+          html[value] = (await renderList(name, [row])).list.children[0].innerHTML;
+        }
+        assertSafe(`${name} ${type}`, (value) => html[value]);
+      }
+    }
+
+    const { list } = await renderList(name, [
+      { type: 'message', from_user_id: 7, from_username: 'ann', message: 'hi', created_at: 'x' },
+      { type: 'auction_won', item_id: 5, created_at: 'x' },
+      { type: 'auction_bid', appid: 730, classid: '1', instanceid: '2', steam_asset_id: '3', created_at: 'x' },
+    ]);
+    assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3']);
+  });
+}
+
+test('admin/dashboard: reports, loaded and live', async () => {
+  const html = {};
+  const live = {};
+  const receive = (row) => {
+    const context = page([]);
+    vm.runInContext('const socket = { on: (event, handler) => { socket.handler = handler; } };'
+      + block(view('admin/dashboard'), "socket.on('notification:new'") + ');', context);
+    context.row = row;
+    vm.runInContext('socket.handler(row)', context);
+    return context;
+  };
+  for (const value of ['plain', ...HOSTILE]) {
+    html[value] = (await renderList('admin/dashboard', [notification('user_report', value)])).list.children[0].innerHTML;
+    live[value] = receive(notification('user_report', value)).list.children[0].innerHTML;
+  }
+  assertSafe('loaded', (value) => html[value]);
+  assertSafe('live', (value) => live[value]);
+
+  for (const [link, target] of [['javascript:alert(1)', undefined], ['data:text/html,x', undefined], ['/admin/reports/5', '/admin/reports/5']]) {
+    const row = { ...notification('user_report', 'x'), report_link: link };
+    for (const context of [receive(row), await renderList('admin/dashboard', [row])]) {
+      context.list.children[0].click?.();
+      assert.strictEqual(context.window.location.href, target);
+    }
+  }
+});
+
+// --- OTHER PAGES: only the expression that builds the HTML runs ---
+const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
+const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
+const expressions = [
+  // file, the code before the expression, its variables, how often it occurs
+  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: v, senderUsername: v, sentAt: '', receivedAt: '' }), 2],
+  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: 'x', senderUsername: null, recipient: { username: v }, sentAt: '', receivedAt: '' }), 2],
+  ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
+  ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
+  ['admin/account-manage', 'odalUserInfo.innerHTML = ', (v) => ({ user: user(v) }), 2],
+  ['admin/account-manage', 'reverseBanCheckboxes.innerHTML += ', (v) => ({ mute: { reason: v }, trade: { reason: v } }), 4],
+  ['admin/view-reports', 'ModalUserInfo.innerHTML = ', report, 2],
+  ['admin/gamestuff-inventory', 'emptyState.innerHTML = ', (v) => ({ searchTerm: v }), 1],
+  ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
+  ['user/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 1],
+  ['user/dashboard', "$('#results').append", (v) => ({ parts: [v] }), 2],
+  ['user/inventory', 'errorDiv.innerHTML = ', (v) => ({ error: { message: v }, url: '#' }), 1],
+  ['user/inventory', 'errorEl.innerHTML = ', (v) => ({ messages: [], serverMessages: [v] }), 3],
+];
+for (const [name, before, scope, count] of expressions) {
+  test(`${name}: ${before.trim()}`, () => {
+    const found = view(name).split(before).slice(1).map((code) => code.match(/^`[^`]*`|^[^\n]*?(?=;\n)/)[0]);
+    assert.strictEqual(found.length, count);
+    const run = (code, value) => vm.runInNewContext(`${helper};(${code})`, scope(value));
+    const dynamic = found.filter((code) => run(code, 'plain').includes('plain'));
+    assert.ok(dynamic.length);
+    for (const code of dynamic) assertSafe(`${name} ${code}`, (value) => run(code, value));
+  });
+}

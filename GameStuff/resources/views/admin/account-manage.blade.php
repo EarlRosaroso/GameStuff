@@ -1215,6 +1215,7 @@
         </div>
     </div>
 
+<script src="{{ asset('js/escape-html.js') }}"></script>
 <script>
 const modal = document.getElementById('banModal');
 const closeModal = document.querySelector('#banModal .close');
@@ -1277,11 +1278,11 @@ document.querySelectorAll('.ban-btn').forEach(btn => {
         const user = JSON.parse(btn.getAttribute('data-user'));
         modalUserInfo.innerHTML = `
             <p><strong>ID:</strong> ${user.id}</p>
-            <p><strong>Username:</strong> ${user.username || user.name}</p>
-            <p><strong>Email:</strong> ${user.email}</p>
+            <p><strong>Username:</strong> ${escapeHtml(user.username || user.name)}</p>
+            <p><strong>Email:</strong> ${escapeHtml(user.email)}</p>
             <p><strong>GS Coins:</strong> ${user.gs_coins}</p>
             <p><strong>Locked GS Coins:</strong> ${user.locked_gscoins}</p>
-            <p><strong>Steam ID:</strong> ${user.steam_id ?? 'N/A'}</p>
+            <p><strong>Steam ID:</strong> ${escapeHtml(user.steam_id ?? 'N/A')}</p>
         `;
         modalUserId.value = user.id;
         banForm.action = `/admin/accounts/${user.id}/apply-ban`;
@@ -1296,11 +1297,11 @@ document.querySelectorAll('.unban-btn').forEach(btn => {
 
         reverseModalUserInfo.innerHTML = `
             <p><strong>ID:</strong> ${user.id}</p>
-            <p><strong>Username:</strong> ${user.username || user.name}</p>
-            <p><strong>Email:</strong> ${user.email}</p>
+            <p><strong>Username:</strong> ${escapeHtml(user.username || user.name)}</p>
+            <p><strong>Email:</strong> ${escapeHtml(user.email)}</p>
             <p><strong>GS Coins:</strong> ${user.gs_coins}</p>
             <p><strong>Locked GS Coins:</strong> ${user.locked_gscoins}</p>
-            <p><strong>Steam ID:</strong> ${user.steam_id ?? 'N/A'}</p>
+            <p><strong>Steam ID:</strong> ${escapeHtml(user.steam_id ?? 'N/A')}</p>
         `;
         reverseModalUserId.value = user.id;
 
@@ -1315,7 +1316,7 @@ document.querySelectorAll('.unban-btn').forEach(btn => {
                     <label class="modal-label">
                         <input type="checkbox" name="reverse_types[]" value="mute" class="modal-checkbox">
                         <strong>Global Mute</strong><br>
-                        Reason: ${mute.reason ?? 'N/A'}<br>
+                        Reason: ${escapeHtml(mute.reason ?? 'N/A')}<br>
                         Duration: ${mute.expires_at ?? 'Permanent'}
                     </label>
                 `;
@@ -1330,7 +1331,7 @@ document.querySelectorAll('.unban-btn').forEach(btn => {
                     <label class="modal-label">
                         <input type="checkbox" name="reverse_types[]" value="trade" class="modal-checkbox">
                         <strong>Trade Ban</strong><br>
-                        Reason: ${trade.reason ?? 'N/A'}<br>
+                        Reason: ${escapeHtml(trade.reason ?? 'N/A')}<br>
                         Duration: ${trade.expires_at ?? 'Permanent'}
                     </label>
                 `;

@@ -9,6 +9,7 @@
     <meta name="auction-id" content="{{ $item->id }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <x-chat-socket />
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
@@ -1704,9 +1705,8 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            const user = @json(auth()->user());
-            const auctionItem = @json($item);
-            const auctionId = auctionItem.id;
+            const user = @js(auth()->user()?->only('id', 'username'));
+            const auctionId = @json($item->id);
 
             const historyBox = document.getElementById('auction-bidHistory');
             const leaderboardRows = document.getElementById('auction-leaderboard-rows');
@@ -1783,7 +1783,7 @@
             function appendSystem(msg){ 
                 const div = document.createElement('div'); 
                 div.className = 'auction-system-message'; 
-                div.innerHTML = `<i class="fas fa-info-circle"></i> ${msg}`; 
+                div.innerHTML = `<i class="fas fa-info-circle"></i> ${escapeHtml(msg)}`;
                 historyBox.appendChild(div); 
                 historyBox.scrollTop = historyBox.scrollHeight; 
             }
@@ -1799,7 +1799,7 @@
 
                 wrapper.innerHTML = `
                     <div class="auction-bidder-info">
-                        <div class="auction-bidder-name">${username}</div>
+                        <div class="auction-bidder-name">${escapeHtml(username)}</div>
                         <div class="auction-bid-amount">${bidDisplay}</div>
                     </div>
                     <div class="auction-bid-time">${formatTime(time)}</div>
@@ -1846,7 +1846,7 @@
 
                     div.innerHTML = `
                         <div class="auction-rank ${rankClass}">${rankIcon}</div>
-                        <div class="auction-leaderboard-user">${row.username}</div>
+                        <div class="auction-leaderboard-user">${escapeHtml(row.username)}</div>
                         <div class="auction-leaderboard-bid">${bidValue}</div>
                     `; 
                     
@@ -1857,15 +1857,11 @@
             }
 
             // Socket connection
-            let socket = window.__auction_socket || io('http://localhost:3000');
+            let socket = window.__auction_socket || connectChat();
             window.__auction_socket = socket;
 
             socket.on('connect', () => {
-                socket.emit('auction:join', {
-                    auctionId,
-                    username: user?.username || 'Guest',
-                    userId: user?.id || null
-                });
+                socket.emit('auction:join', { auctionId });
                 
                 fetch(`/auctions/${auctionId}/leaderboard`)
                     .then(r => r.json())
@@ -1897,110 +1893,6 @@
                     .then(r => r.json())
                     .then(renderLeaderboard)
                     .catch(() => renderLeaderboard([]));
-            });
-
-            socket.on('auction:bidHistory', (arr) => {
-                if(!Array.isArray(arr) || !arr.length) return;
-                
-                const existing = Array.from(historyBox.querySelectorAll('.auction-bid-entry'))
-                    .map(e => e.querySelector('.auction-bidder-name').textContent + 
-                          e.querySelector('.auction-bid-amount').textContent);
-                          
-                arr.slice().reverse().forEach(b => {
-                    const id = b.username + (b.bid || '');
-                    if(!existing.includes(id)) {
-                        appendBidEntry({
-                            username: b.username,
-                            bid: b.bid,
-                            time: b.time,
-                            isYou: user?.username === b.username
-                        });
-                    }
-                });
-            });
-
-            // Auction ended congratulations broadcast
-            socket.on('auction:ended', ({ auctionId, winnerName, winningBid, message }) => {
-                console.log('📣 [auction:ended] Event received!');
-                console.log('➡️ Auction ID:', auctionId);
-                console.log('🏆 Winner:', winnerName);
-                console.log('💰 Winning Bid:', winningBid);
-                console.log('📝 Custom Message:', message);
-
-                const formattedBid = parseFloat(winningBid).toLocaleString();
-                const displayMessage = message || `
-                    🎉 <strong>Congratulations ${winnerName}</strong>! 
-                    You won this auction with a bid of ${formattedBid} GSCoins!
-                `;
-
-                // Add system message to bid history
-                const div = document.createElement('div');
-                div.className = 'auction-system-message auction-ended-msg';
-                div.innerHTML = displayMessage;
-
-                const historyBox = document.getElementById('auction-bidHistory');
-                if (historyBox) {
-                    console.log('📦 Appending auction-ended message to bid history...');
-                    historyBox.appendChild(div);
-                    historyBox.scrollTop = historyBox.scrollHeight;
-                }
-
-                // Update auction badge
-                const badge = document.querySelector('.auction-status-badge');
-                if (badge) {
-                    console.log('🏷️ Updating auction badge to "Ended"...');
-                    badge.textContent = 'Auction Ended';
-                    badge.classList.remove('active');
-                    badge.classList.add('ended');
-                }
-
-                // Disable bid button and show winner announcement
-                const bidBtn = document.getElementById('auction-openBidModal');
-                const bidActions = document.querySelector('.auction-bid-actions');
-                
-                if (bidBtn) {
-                    bidBtn.style.display = 'none';
-                }
-                
-                if (bidActions) {
-                    bidActions.innerHTML = `
-                        <div class="auction-ended">
-                            <i class="fas fa-flag-checkered"></i>
-                            <span>This auction has ended. No further bids can be placed.</span>
-                        </div>
-                    `;
-                }
-
-                // Add winner announcement above bid actions
-                const bidSection = document.querySelector('.auction-bid-section');
-                const existingWinnerAnnouncement = document.querySelector('.auction-winner-announcement');
-                
-                if (bidSection && !existingWinnerAnnouncement) {
-                    const winnerAnnouncement = document.createElement('div');
-                    winnerAnnouncement.className = 'auction-winner-announcement';
-                    winnerAnnouncement.innerHTML = `
-                        <div class="auction-winner-badge">
-                            <i class="fas fa-trophy"></i>
-                            Auction Winner
-                        </div>
-                        <div class="auction-winner-message">
-                            ${displayMessage}
-                        </div>
-                    `;
-                    
-                    // Insert before bid actions
-                    bidSection.insertBefore(winnerAnnouncement, bidActions);
-                }
-
-                // Celebration overlay
-                const overlay = document.createElement('div');
-                overlay.className = 'auction-overlay';
-                overlay.innerHTML = `<div class="auction-overlay-text">${displayMessage}</div>`;
-                document.body.appendChild(overlay);
-
-                setTimeout(() => {
-                    overlay.remove();
-                }, 6000);
             });
 
             // Auction Finished. Reloads View
@@ -2077,15 +1969,6 @@
 
                     // Update current bid display
                     currentBidElement.textContent = parseFloat(data.amount).toLocaleString();
-                    
-                    // Emit socket event
-                    socket.emit('auction:placeBid', {
-                        auctionId,
-                        newBid: data.amount,
-                        bidderName: data.username,
-                        userId: user?.id,
-                        time: data.time ?? new Date().toISOString()
-                    });
                     
                     // Start cooldown
                     startCooldown();

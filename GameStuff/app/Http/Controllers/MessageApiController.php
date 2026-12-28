@@ -6,19 +6,19 @@ use Illuminate\Http\Request;
 use App\Models\Message;
 use App\Models\User;
 use App\Models\Notification;
+use App\Services\ChatServer;
 
 class MessageApiController extends Controller
 {
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'sender_id' => 'required|integer|exists:users,id',
             'receiver_id' => 'required|integer|exists:users,id',
             'message' => 'required|string|max:1000',
         ]);
 
         // Check if sender is globally muted by admin
-        $sender = \App\Models\User::find($validated['sender_id']);
+        $sender = $request->user();
         if ($sender->is_muted == 1) {
             return response()->json([
                 'success' => false,
@@ -27,13 +27,13 @@ class MessageApiController extends Controller
         }
 
         // Check block status
-        $blockedBySender = \App\Models\BlockedUser::where('user_id', $validated['sender_id'])
+        $blockedBySender = \App\Models\BlockedUser::where('user_id', $sender->id)
             ->where('blocked_id', $validated['receiver_id'])
             ->where('active', 1)
             ->exists();
 
         $blockedByReceiver = \App\Models\BlockedUser::where('user_id', $validated['receiver_id'])
-            ->where('blocked_id', $validated['sender_id'])
+            ->where('blocked_id', $sender->id)
             ->where('active', 1)
             ->exists();
 
@@ -46,29 +46,28 @@ class MessageApiController extends Controller
 
         // Create the message record
         $message = Message::create([
-            'sender_id' => $validated['sender_id'],
+            'sender_id' => $sender->id,
             'receiver_id' => $validated['receiver_id'],
             'message' => $validated['message'],
         ]);
 
-        // Fetch sender's username from DB
-        $senderUsername = $sender?->username ?? 'Unknown';
+        $senderUsername = $sender->username;
 
         // Check if there's already an unread notification for this conversation
         $existing = Notification::where('user_id', $validated['receiver_id'])
             ->where('type', 'message')
             ->where('is_read', false)
-            ->where('data->from_id', $validated['sender_id'])
+            ->where('data->from_id', $sender->id)
             ->first();
 
         if ($existing) {
             // Update existing notification with latest message
             $existing->update([
                 'data' => [
-                    'from_id' => $validated['sender_id'],
+                    'from_id' => $sender->id,
                     'from_username' => $senderUsername,
                     'message' => $validated['message'],
-                    'link' => url('/user/' . $validated['sender_id'] . '/message'),
+                    'link' => url('/user/' . $sender->id . '/message'),
                 ],
             ]);
         } else {
@@ -77,14 +76,21 @@ class MessageApiController extends Controller
                 'user_id' => $validated['receiver_id'],
                 'type' => 'message',
                 'data' => [
-                    'from_id' => $validated['sender_id'],
+                    'from_id' => $sender->id,
                     'from_username' => $senderUsername,
                     'message' => $validated['message'],
-                    'link' => url('/user/' . $validated['sender_id'] . '/message'),
+                    'link' => url('/user/' . $sender->id . '/message'),
                 ],
                 'is_read' => false,
             ]);
         }
+
+        ChatServer::emit('emit-chat-message', [
+            'senderId' => $sender->id,
+            'senderUsername' => $senderUsername,
+            'receiverId' => (int) $message->receiver_id,
+            'message' => $message->message,
+        ]);
 
         return response()->json([
             'success' => true,
@@ -96,23 +102,21 @@ class MessageApiController extends Controller
     public function markAsSeen(Request $request)
     {
         $validated = $request->validate([
-            'userId' => 'required|integer|exists:users,id',
             'otherUserId' => 'required|integer|exists:users,id',
         ]);
 
         $now = now();
 
         Message::where('sender_id', $validated['otherUserId'])
-            ->where('receiver_id', $validated['userId'])
+            ->where('receiver_id', $request->user()->id)
             ->whereNull('seen_at')
             ->update(['seen_at' => $now]);
 
-        // This event just triggers your custom Node.js socket logic
-        event(new \App\Events\ChatSeenEvent(
-            $validated['userId'],
-            $validated['otherUserId'],
-            $now
-        ));
+        ChatServer::emit('emit-chat-seen', [
+            'seenBy' => $request->user()->id,
+            'otherUserId' => (int) $validated['otherUserId'],
+            'seenAt' => $now->toISOString(),
+        ]);
 
         return response()->json(['success' => true]);
     }

@@ -1263,7 +1263,7 @@
                                         // Determine link, icon, and styling based on notification type
                                         switch($n->type) {
                                             case 'message':
-                                                $link = $data['link'] ?? '#';
+                                                $link = isset($data['from_id']) ? route('user.message', $data['from_id']) : '#';
                                                 $icon = 'fas fa-comment';
                                                 $badgeClass = 'page-badge-message';
                                                 $iconClass = 'page-icon-message';

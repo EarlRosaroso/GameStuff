@@ -36,6 +36,19 @@ abstract class CoinTestCase extends TestCase
         ]);
     }
 
+    /**
+     * Call an API route as one of the bots.
+     */
+    protected function botPost(string $uri, array $data)
+    {
+        return $this->postJson($uri, $data, ['X-Internal-Token' => 'test-internal-token']);
+    }
+
+    protected function admin(): User
+    {
+        return tap($this->user(), fn ($user) => $user->forceFill(['is_admin' => 1])->save());
+    }
+
     protected function user(int $coins = 0, int $locked = 0): User
     {
         $user = User::factory()->create(['gs_coins' => $coins, 'locked_gscoins' => $locked]);

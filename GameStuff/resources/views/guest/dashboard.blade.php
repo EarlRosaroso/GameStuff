@@ -1489,6 +1489,7 @@
     </div>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="{{ asset('js/escape-html.js') }}"></script>
     <script>
         function handleImageError(img) {
             const fallback1 = img.getAttribute('data-fallback1');
@@ -1758,7 +1759,7 @@
                 console.log(`Searching for: ${query}`);
                 
                 searchResults.innerHTML = `
-                    <div class="result-item">Searching for "${query}"...</div>
+                    <div class="result-item">Searching for "${escapeHtml(query)}"...</div>
                 `;
                 searchResults.style.display = 'block';
                 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Notification;
+use App\Services\ChatServer;
 
 class SystemAnnouncementsController extends Controller
 {
@@ -54,15 +55,11 @@ class SystemAnnouncementsController extends Controller
             ]);
 
             // ✅ 3. Emit to Socket.IO server in the SAME format as your auction code
-            try {
-                \Illuminate\Support\Facades\Http::post('http://localhost:3000/emit-system', [
-                    'userId' => $user->id,
-                    'type'   => $notif->type,
-                    'payload'=> json_decode($notif->data, true),
-                ]);
-            } catch (\Exception $e) {
-                \Log::error("Failed to emit system announcement: " . $e->getMessage());
-            }
+            ChatServer::emit('emit-system', [
+                'userId' => $user->id,
+                'type'   => $notif->type,
+                'payload'=> json_decode($notif->data, true),
+            ]);
         }
 
         return back()->with('success', 'System announcement sent!');

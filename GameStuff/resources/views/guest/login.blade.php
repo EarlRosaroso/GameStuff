@@ -793,26 +793,23 @@
             // Remember me functionality
             const rememberCheckbox = document.getElementById('remember');
             
-            // Check if there are saved credentials
+            // Older versions of this page saved the password here
+            localStorage.removeItem('rememberedPassword');
+
             const savedEmail = localStorage.getItem('rememberedEmail');
-            const savedPassword = localStorage.getItem('rememberedPassword');
             
-            if (savedEmail && savedPassword) {
+            if (savedEmail) {
                 document.getElementById('email').value = savedEmail;
-                document.getElementById('password').value = savedPassword;
                 rememberCheckbox.checked = true;
             }
             
-            // Save credentials when form is submitted with remember me checked
+            // Save the email when form is submitted with remember me checked
             loginForm.addEventListener('submit', function(e) {
                 if (rememberCheckbox.checked) {
                     const email = document.getElementById('email').value;
-                    const password = document.getElementById('password').value;
                     localStorage.setItem('rememberedEmail', email);
-                    localStorage.setItem('rememberedPassword', password);
                 } else {
                     localStorage.removeItem('rememberedEmail');
-                    localStorage.removeItem('rememberedPassword');
                 }
             });
         });

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Market;
 use App\Http\Controllers\Controller;
 use App\Models\MarketItem;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class MarketItemController extends Controller
@@ -25,27 +24,38 @@ class MarketItemController extends Controller
             ], 403);
         }
 
-        $item = MarketItem::create([
-            'user_id'        => $user->id,
-            'steam_asset_id' => $request->steam_asset_id,
-            'classid'        => $request->classid,
-            'instanceid'     => $request->instanceid,
-            'name'           => $request->name,
-            'icon_url'       => $request->icon_url,
-            'appid'          => $request->appid,
-            'contextid'      => $request->contextid,
-            'bot_status'     => $request->bot_status ?? 'pending',
-            'trade_locked_until' => $request->trade_locked_until ?? null,
-            'price'          => $request->price ?? null,
-            'rarity'         => $request->rarity ?? null,
-            'tags'           => $request->tags ?? null,
-            'lore'           => $request->lore ?? null,
-            'is_sold'        => $request->is_sold ?? 0,
-            'type'           => 'market',
+        if (!$user->steam_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You must link your Steam account before listing items.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'steam_asset_id' => 'required|string|max:255',
+            'classid'        => 'required|string|max:255',
+            'instanceid'     => 'required|string|max:255',
+            'name'           => 'required|string|max:255',
+            'icon_url'       => 'required|string|max:1000',
+            'appid'          => 'required|integer|in:730,570',
+            'contextid'      => 'required|string|max:255',
+            'price'          => 'required|integer|min:1',
+            'rarity'         => 'nullable|string|max:255',
+            'tags'           => 'nullable|string|max:10000',
+            'lore'           => 'nullable|string|max:10000',
+        ]);
+
+        // Only the bot reports the deposit, so the item starts as pending whatever the browser sends
+        $item = MarketItem::create($validated + [
+            'user_id'            => $user->id,
+            'bot_status'         => 'pending',
+            'trade_locked_until' => null,
+            'is_sold'            => 0,
+            'type'               => 'market',
         ]);
 
         // fire bot action (send trade offer)
-        $tradeResponse = $this->sendTradeOffer($item, $request->steam_id);
+        $tradeResponse = $this->sendTradeOffer($item, $user->steam_id);
 
         return response()->json([
             'success' => true,
@@ -56,22 +66,12 @@ class MarketItemController extends Controller
     }
 
     /**
-     * Get all items with pending bot_status
-     */
-    public function pendingItems()
-    {
-        $items = MarketItem::where('bot_status', 'pending')->get();
-
-        return response()->json($items);
-    }
-
-    /**
      * Send trade offer to Node.js bot
      */
     protected function sendTradeOffer(MarketItem $item, string $steamId)
     {
         try {
-            $response = Http::post('http://localhost:3001/send-offer', [
+            return $this->requestOffer('http://localhost:3001', [
                 'steam_id'   => $steamId,
                 'asset_id'   => $item->steam_asset_id,
                 'context_id' => $item->contextid,
@@ -79,8 +79,6 @@ class MarketItemController extends Controller
                 'type'       => 'deposit',   // deposit vs sell
                 'db_id'      => $item->id     // 🟢 this is the anchor for bot DB updates
             ]);
-
-            return $response->json();
         } catch (\Exception $e) {
             Log::error('❌ Failed to contact bot for trade offer', [
                 'item_id' => $item->id,

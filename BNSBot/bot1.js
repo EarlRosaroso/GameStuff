@@ -1,6 +1,7 @@
-// Steam login comes from .env in this folder (see .env.example)
+// Steam login and the shared secret come from .env in this folder (see .env.example)
 process.loadEnvFile(require('path').join(__dirname, '.env'));
 
+const { token: internalToken, requireInternalToken } = require('../internal-token');
 const SteamUser = require('steam-user');
 const SteamCommunity = require('steamcommunity');
 const TradeOfferManager = require('steam-tradeoffer-manager');
@@ -63,7 +64,9 @@ client.on('webSession', (sessionID, cookies) => {
   });
 });
 
-const fetch = (...args) => import('node-fetch').then(({ default: fetch }) => fetch(...args));
+// Every request below goes to Laravel, so each one carries the shared secret
+const fetch = (url, options = {}) => import('node-fetch').then(({ default: fetch }) =>
+  fetch(url, { ...options, headers: { ...options.headers, 'X-Internal-Token': internalToken } }));
 
 // ✅ Helper: fetch BOT inventory (not seller)
 async function getInventory(appid, contextid) {
@@ -347,6 +350,7 @@ manager.on("sentOfferChanged", async (offer, oldState) => {
 // ✅ Express API
 const app = express();
 const PORT = 3001;
+app.use(requireInternalToken); // only Laravel may ask for offers
 app.use(express.json());
 
 // 🔹 Simple in-memory trade queue
@@ -481,6 +485,6 @@ app.post("/send-offer", (req, res) => {
   processQueue();
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`🚀 Bot API listening on port ${PORT}`);
 });

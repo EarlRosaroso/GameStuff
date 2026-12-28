@@ -41,4 +41,13 @@ return [
         'api_key' => env('STEAM_API_KEY'),
     ],
 
+    // Shared secret between Laravel, ChatServer and the bots
+    'internal' => [
+        'token' => env('INTERNAL_API_TOKEN'),
+    ],
+
+    'chat' => [
+        'url' => env('SOCKET_URL', 'http://localhost:3000'),
+    ],
+
 ];

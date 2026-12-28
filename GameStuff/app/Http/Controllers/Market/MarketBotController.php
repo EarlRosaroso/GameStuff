@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Market;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
 use App\Models\Notification;
 use App\Models\User;
+use App\Services\ChatServer;
 use Carbon\Carbon;
 
 class MarketBotController extends Controller
@@ -143,22 +143,10 @@ class MarketBotController extends Controller
 
                 // --- REAL-TIME EMIT after DB commit (safe) ---
                 if ($notification) {
-                    try {
-                        $response = Http::post('http://localhost:3000/emit-purchase', [
-                            'userId' => $notification->user_id,
-                            'payload' => $notification->data,
-                        ]);
-
-                        \Log::info("📡 Emit request sent", [
-                            'seller_id' => $notification->user_id,
-                            'status' => $response->status(),
-                            'body' => $response->body(),
-                        ]);
-                    } catch (\Exception $e) {
-                        \Log::error('❌ Failed to send real-time purchase notification', [
-                            'error' => $e->getMessage(),
-                        ]);
-                    }
+                    ChatServer::emit('emit-purchase', [
+                        'userId' => $notification->user_id,
+                        'payload' => $notification->data,
+                    ]);
                 }
 
             // ── Return branch
@@ -259,7 +247,7 @@ class MarketBotController extends Controller
 
         } catch (\Exception $e) {
             \Log::error('Trade status DB poll error: ' . $e->getMessage());
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+            return response()->json(['status' => 'error'], 500);
         }
     }
 }

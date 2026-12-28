@@ -1128,6 +1128,7 @@
         </div>
     </div>
 
+    <script src="{{ asset('js/escape-html.js') }}"></script>
     <script>
         // Tab functionality
         const marketTabBtn = document.getElementById('marketTabBtn');
@@ -1271,7 +1272,7 @@
                     emptyState.innerHTML = `
                         <i class="fas fa-search"></i>
                         <h3>No items found</h3>
-                        <p>No items match your search for "${searchTerm}". Try different keywords.</p>
+                        <p>No items match your search for "${escapeHtml(searchTerm)}". Try different keywords.</p>
                     `;
                 } else if (visibleItemsInGrid === 0) {
                     emptyState.style.display = 'block';

@@ -5,8 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB; // Added for transactions
-use Illuminate\Support\Facades\Http; // Added for real-time emitters
-use Illuminate\Support\Facades\Log;
+use App\Services\ChatServer; // Added for real-time emitters
 use App\Models\User; // Explicitly used in closeAuction
 use App\Models\AuctionBid; // Explicitly used in closeAuction
 use App\Models\AuctionTransaction; // Explicitly used in closeAuction
@@ -107,7 +106,7 @@ class AuctionItem extends Model
             return null;
         }
         
-        return "Congratulations to <strong>{$this->winner->username}</strong> who won this item with a bid of " . 
+        return "Congratulations to <strong>" . e($this->winner->username) . "</strong> who won this item with a bid of " .
                 number_format($this->current_bid) . " GSCoins!";
     }
 
@@ -175,7 +174,7 @@ class AuctionItem extends Model
                 'is_read' => false,
             ]);
 
-            $this->emit('emit-auction', [
+            ChatServer::emit('emit-auction', [
                 'userId' => $winner->id,
                 'type' => $winNotif->type,
                 'payload'=> json_decode($winNotif->data, true),
@@ -198,7 +197,7 @@ class AuctionItem extends Model
             'is_read' => false,
         ]);
 
-        $this->emit('emit-auction', [
+        ChatServer::emit('emit-auction', [
             'userId' => $this->user_id,
             'type' => $sellerNotif->type,
             'payload'=> json_decode($sellerNotif->data, true),
@@ -225,7 +224,7 @@ class AuctionItem extends Model
                 'is_read' => false,
             ]);
 
-            $this->emit('emit-auction', [
+            ChatServer::emit('emit-auction', [
                 'userId' => $loserId,
                 'type' => $loseNotif->type,
                 'payload'=> json_decode($loseNotif->data, true),
@@ -234,20 +233,8 @@ class AuctionItem extends Model
 
         // Emit reload event
         usleep(500_000); // 0.5s delay
-        $this->emit('emit-auction-finished', [
+        ChatServer::emit('emit-auction-finished', [
             'auctionId' => $this->id,
         ]);
-    }
-
-    /**
-     * Real-time events are optional: the auction is already closed, so a chat server outage must not stop the rest.
-     */
-    private function emit($event, array $data)
-    {
-        try {
-            Http::post("http://localhost:3000/{$event}", $data);
-        } catch (\Exception $e) {
-            Log::error('Failed to emit auction event', ['event' => $event, 'error' => $e->getMessage()]);
-        }
     }
 }

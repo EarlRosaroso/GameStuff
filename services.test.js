@@ -1,0 +1,263 @@
+// Run with: node --test services.test.js (needs npm install in ChatServer, BNSBot and AUCBot)
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const http = require('node:http');
+const Module = require('node:module');
+const { once, EventEmitter } = require('node:events');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const WebSocket = require('./ChatServer/node_modules/ws');
+
+const SECRET = 'test-secret';
+
+// Nothing real may be used: no .env files, no Steam, no chat server connection, no fixed ports
+const offers = [];
+let steam; // the last one made by a bot is its trade manager
+class FakeSteam extends EventEmitter {
+  static ETradeOfferState = { Accepted: 3 };
+  constructor() { super(); steam = this; }
+  logOn() {}
+  getOffer(id, done) { done(null, {}); }
+  createOffer(steamId) {
+    return { addTheirItem() {}, addMyItem() {}, setMessage() {}, data() {}, send: (done) => { offers.push(steamId); done(null, 'sent'); } };
+  }
+}
+const stubs = {
+  'steam-user': FakeSteam,
+  'steamcommunity': FakeSteam,
+  'steam-tradeoffer-manager': FakeSteam,
+  'socket.io-client': { io: () => new EventEmitter() },
+};
+const load = Module._load;
+Module._load = (name, ...rest) => stubs[name] || load(name, ...rest);
+process.loadEnvFile = () => {};
+delete process.env.HOST;
+
+// Requests from the bots to Laravel are recorded, never sent
+const toLaravel = [];
+const { request } = http;
+http.request = (url, options, ...rest) => {
+  if (!String(url).startsWith('http://127.0.0.1:8000/')) return request(url, options, ...rest);
+  toLaravel.push([String(url), new Headers(options.headers).get('X-Internal-Token')]);
+  throw new Error('not sent');
+};
+
+const servers = [];
+const listen = http.Server.prototype.listen;
+http.Server.prototype.listen = function (port, host, done) {
+  servers.push({ server: this, port, host });
+  return listen.call(this, 0, host, done);
+};
+
+async function start(file) {
+  require(file);
+  const started = servers.at(-1);
+  if (!started.server.listening) await once(started.server, 'listening');
+  return { ...started, url: `http://127.0.0.1:${started.server.address().port}` };
+}
+
+const post = (url, body, token) => fetch(url, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(token && { 'X-Internal-Token': token }) },
+  body: JSON.stringify(body),
+});
+
+// The same steps as App\Services\ChatServer::token()
+function chatToken(user, { secret = SECRET, expiresIn = 60 } = {}) {
+  return signed(JSON.stringify({ ...user, exp: Math.floor(Date.now() / 1000) + expiresIn }), secret);
+}
+function signed(json, secret = SECRET) {
+  const payload = Buffer.from(json).toString('base64url');
+  const key = crypto.createHmac('sha256', secret).update('chat-token').digest('hex');
+  return `${payload}.${crypto.createHmac('sha256', key).update(payload).digest('hex')}`;
+}
+
+let chat;
+const sockets = [];
+
+// Minimal Socket.IO client: https://socket.io/docs/v4/socket-io-protocol
+async function connect(token) {
+  const ws = new WebSocket(`${chat.url.replace('http', 'ws')}/socket.io/?EIO=4&transport=websocket`);
+  sockets.push(ws);
+  const client = {
+    events: [],
+    emit: (...args) => ws.send('42' + JSON.stringify(args)),
+    named: (name) => client.events.filter(([event]) => event === name).map(([, data]) => data),
+  };
+  client.refused = await new Promise((resolve) => ws.on('message', (raw) => {
+    const packet = String(raw);
+    if (packet[0] === '0') ws.send('40' + JSON.stringify(token ? { token } : {}));
+    if (packet.startsWith('40')) resolve(false);
+    if (packet.startsWith('44')) resolve(true);
+    if (packet.startsWith('42')) client.events.push(JSON.parse(packet.slice(2)));
+  }));
+  return client;
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+before(async () => {
+  // Checked first: afterwards the module is cached with a token
+  for (const file of ['./ChatServer/chat.js', './BNSBot/bot1.js', './AUCBot/bot2.js']) {
+    process.env.INTERNAL_API_TOKEN = '';
+    assert.throws(() => require(file), /INTERNAL_API_TOKEN is missing/);
+  }
+  assert.strictEqual(servers.length, 0);
+
+  process.env.INTERNAL_API_TOKEN = SECRET;
+  chat = await start('./ChatServer/chat.js');
+});
+
+after(() => {
+  sockets.forEach((ws) => ws.terminate());
+  servers.forEach(({ server }) => { server.closeAllConnections(); server.close(); });
+  setImmediate(() => process.exit()); // the bots keep timers for offer expiry
+});
+
+test('chat server listens on this computer only and protects every emit route', async () => {
+  assert.deepStrictEqual([chat.port, chat.host], [3000, '127.0.0.1']);
+
+  for (const event of ['chat-message', 'chat-seen', 'bid', 'purchase', 'auction', 'auction-finished', 'system', 'report']) {
+    for (const token of [undefined, 'wrong']) {
+      assert.strictEqual((await post(`${chat.url}/emit-${event}`, {}, token)).status, 401, event);
+    }
+    assert.strictEqual((await post(`${chat.url}/emit-${event}`, {}, SECRET)).status, 400, event); // right token, empty body
+  }
+});
+
+test('forged, expired and foreign tokens are refused', async () => {
+  const user = { id: 1, username: 'ann' };
+  const [payload, signature] = chatToken(user).split('.');
+  const other = Buffer.from(JSON.stringify({ id: 2, username: 'bob', exp: 9999999999 })).toString('base64url');
+
+  for (const token of [
+    'x', payload, `${payload}.`, `${payload}.${signature.slice(2)}`, `${other}.${signature}`,
+    chatToken(user, { secret: 'other' }), chatToken(user, { expiresIn: -1 }),
+    // Not a token at all, or signed but without a usable user
+    { split: 1 }, ['x'], 5, true, '.', signed('not json'), signed('null'), signed('[]'), signed(''),
+    signed('{"exp":9999999999}'), signed('{"id":{},"username":"x","exp":9999999999}'), signed('{"id":1,"username":{},"exp":9999999999}'),
+  ]) {
+    assert.strictEqual((await connect(token)).refused, true, token);
+  }
+  assert.strictEqual((await connect(chatToken(user))).refused, false);
+});
+
+test('no input from a browser can stop the server', async () => {
+  const client = await connect(chatToken({ id: 1, username: 'ann' }));
+  const values = [{ toString: 1, valueOf: 1 }, [], [[1]], null, '1', 'x', 1.5, 1e300, true];
+  for (const value of values) {
+    client.emit('chat:join', { otherUserId: value });
+    client.emit('auction:join', { auctionId: value });
+    for (const event of ['chat:join', 'auction:join', 'chat:typing', 'chat:stop_typing', 'error', 'unknown']) client.emit(event, value);
+  }
+  for (const event of ['chat:join', 'auction:join', 'chat:typing', 'error']) client.emit(event);
+  await settle();
+  assert.deepStrictEqual(client.events, []); // none of them joined a room
+
+  client.emit('auction:join', { auctionId: 71 });
+  await settle();
+  assert.deepStrictEqual(client.named('auction:userJoined'), [{ auctionId: 71, username: 'ann' }]);
+});
+
+test('malformed requests from Laravel do not stop the server', async () => {
+  const bad = { toString: 1, valueOf: 1 };
+  const all = Object.fromEntries(['senderId', 'receiverId', 'message', 'seenBy', 'otherUserId', 'seenAt', 'auctionId', 'newBid', 'bidderName', 'userId', 'type']
+    .map((name) => [name, bad]));
+  for (const event of ['chat-message', 'chat-seen', 'bid', 'purchase', 'auction', 'auction-finished', 'system', 'report']) {
+    for (const body of [undefined, null, [], 'x', { ...all, payload: { ...bad, report_id: bad } }]) {
+      assert.ok((await post(`${chat.url}/emit-${event}`, body, SECRET)).status >= 400, event);
+    }
+  }
+  assert.strictEqual((await post(`${chat.url}/emit-auction-finished`, { auctionId: 1 }, SECRET)).status, 200);
+});
+
+test('a token made by the Laravel code is accepted', async () => {
+  const token = execFileSync('php', ['-r', `
+    namespace App\\Models { class User { public $id = 7; public $username = 'Zoë/ü'; } }
+    namespace { function config() { return '${SECRET}'; } require 'GameStuff/app/Services/ChatServer.php';
+      echo App\\Services\\ChatServer::token(new App\\Models\\User); }`], { cwd: __dirname, encoding: 'utf8' });
+
+  const client = await connect(token);
+  assert.strictEqual(client.refused, false);
+  client.emit('auction:join', { auctionId: 70 });
+  await settle();
+  assert.deepStrictEqual(client.named('auction:userJoined'), [{ auctionId: 70, username: 'Zoë/ü' }]);
+});
+
+test('messages, typing and seen marks reach only the two people in the chat', async () => {
+  const [ann, bob, eve, guest] = await Promise.all([
+    connect(chatToken({ id: 1, username: 'ann' })), connect(chatToken({ id: 2, username: 'bob' })),
+    connect(chatToken({ id: 3, username: 'eve' })), connect(),
+  ]);
+  ann.emit('chat:join', { otherUserId: 2 });
+  bob.emit('chat:join', { otherUserId: 1 });
+  for (const outsider of [eve, guest]) {
+    // The fields browsers used to be trusted with
+    outsider.emit('chat:join', { userId: 1, otherUserId: 2, roomId: 'chat_between_1_2' });
+    outsider.emit('global:join', { userId: 2 });
+    outsider.emit('chat:join', null);
+    outsider.emit('chat:send', { senderId: 1, receiverId: 2, message: 'fake', roomId: 'chat_between_1_2' });
+    outsider.emit('chat:seen', { userId: 2, otherUserId: 1, roomId: 'chat_between_1_2' });
+  }
+  await settle();
+  ann.emit('chat:typing', { username: 'admin', roomId: 'chat_between_2_3' });
+  await settle();
+
+  await post(`${chat.url}/emit-chat-message`, { senderId: 1, senderUsername: 'ann', receiverId: 2, message: 'hi' }, SECRET);
+  await post(`${chat.url}/emit-chat-seen`, { seenBy: 2, otherUserId: 1, seenAt: 'now' }, SECRET);
+  await post(`${chat.url}/emit-report`, { userId: 2, payload: { report_id: 5 } }, SECRET);
+  await settle();
+
+  assert.deepStrictEqual(bob.named('chat:typing'), [{ username: 'ann' }]);
+  assert.deepStrictEqual(bob.named('chat:receive'), [{ senderId: 1, senderUsername: 'ann', message: 'hi' }]);
+  assert.deepStrictEqual(ann.named('chat:seen'), [{ seenBy: 2, seenAt: 'now' }]);
+  assert.strictEqual(bob.named('notification:new').length, 1); // reports go to that admin only
+  assert.strictEqual(ann.named('notification:new').length, 0);
+  assert.deepStrictEqual([eve.events, guest.events], [[], []]);
+});
+
+test('guests watch auctions but cannot announce bids or results', async () => {
+  const [guest, watcher] = await Promise.all([connect(), connect()]);
+  watcher.emit('auction:join', { auctionId: 9 });
+  await settle();
+  guest.emit('auction:join', { auctionId: 9, username: 'admin' });
+  guest.emit('auction:placeBid', { auctionId: 9, newBid: 999, bidderName: 'x' });
+  guest.emit('auction:ended', { auctionId: 9, winnerName: 'x', winningBid: 1 });
+  await settle();
+  const bid = { auctionId: 9, newBid: 50, bidderName: 'ann', time: 'now' };
+  await post(`${chat.url}/emit-bid`, bid, SECRET);
+  await post(`${chat.url}/emit-auction-finished`, { auctionId: 9 }, SECRET);
+  sockets.at(-2).close(); // the guest
+  await settle();
+
+  assert.deepStrictEqual(watcher.events, [
+    ['auction:userJoined', { auctionId: 9, username: 'Guest' }],
+    ['auction:userJoined', { auctionId: 9, username: 'Guest' }],
+    ['auction:bidUpdated', bid],
+    ['auction_finished', { auctionId: 9 }],
+    ['auction:userLeft', { auctionId: '9', username: 'Guest' }],
+  ]);
+});
+
+for (const [file, port, report] of [
+  ['./BNSBot/bot1.js', 3001, 'bot/update-status'],
+  ['./AUCBot/bot2.js', 3002, 'auction-bot/update-status-auction'],
+]) {
+  test(`${path.basename(file)} only works for Laravel and proves itself to it`, async () => {
+    const bot = await start(file);
+    assert.deepStrictEqual([bot.port, bot.host], [port, '127.0.0.1']);
+
+    const offer = { steam_id: file, asset_id: '1', context_id: '2', appid: 730, type: 'deposit', db_id: 1 };
+    for (const token of [undefined, 'wrong']) {
+      assert.strictEqual((await post(`${bot.url}/send-offer`, offer, token)).status, 401);
+    }
+    assert.ok(!offers.includes(file));
+
+    assert.strictEqual((await post(`${bot.url}/send-offer`, offer, SECRET)).status, 200);
+    assert.ok(offers.includes(file));
+
+    steam.emit('sentOfferChanged', { id: 1, state: 3, data: (key) => ({ type: 'buy', db_id: 1 })[key] });
+    await settle();
+    assert.deepStrictEqual(toLaravel.at(-1), [`http://127.0.0.1:8000/api/${report}`, SECRET]);
+  });
+}

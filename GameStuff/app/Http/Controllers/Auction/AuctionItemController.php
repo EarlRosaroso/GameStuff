@@ -7,7 +7,6 @@ use App\Models\AuctionItem;
 use App\Models\AuctionBid;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 
@@ -27,14 +26,24 @@ class AuctionItemController extends Controller
             ], 403);
         }
 
+        if (!$user->steam_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You must link your Steam account before creating auctions.',
+            ], 403);
+        }
+
         $validated = $request->validate([
-            'steam_asset_id' => 'required|string',
-            'classid'        => 'required|string',
-            'instanceid'     => 'required|string',
+            'steam_asset_id' => 'required|string|max:255',
+            'classid'        => 'required|string|max:255',
+            'instanceid'     => 'required|string|max:255',
             'name'           => 'required|string|max:255',
-            'icon_url'       => 'required|string',
-            'appid'          => 'required|integer',
-            'contextid'      => 'required|string',
+            'icon_url'       => 'required|string|max:1000',
+            'appid'          => 'required|integer|in:730,570',
+            'contextid'      => 'required|string|max:255',
+            'rarity'         => 'nullable|string|max:255',
+            'tags'           => 'nullable|string|max:10000',
+            'lore'           => 'nullable|string|max:10000',
             'starting_bid'   => 'required|integer|min:1',
             'buyout_price'   => 'nullable|integer|min:1|gt:starting_bid',
             'reserve_price'  => 'nullable|integer|min:1|gt:starting_bid',
@@ -72,12 +81,12 @@ class AuctionItemController extends Controller
             'reserve_price'  => $validated['reserve_price'] ?? null,
             'end_time'       => $validated['end_time'],
             'bot_status'     => 'pending',
-            'listing_status' => $request->listing_status ?? false,
+            'listing_status' => false,
             'processing'     => 0,
             'type'           => 'auction',
         ]);
 
-        $tradeResponse = $this->sendTradeOffer($item, $request->steam_id);
+        $tradeResponse = $this->sendTradeOffer($item, $user->steam_id);
 
         return response()->json([
             'success' => true,
@@ -87,21 +96,12 @@ class AuctionItemController extends Controller
     }
 
     /**
-     * Get all auction items with pending bot_status
-     */
-    public function pendingItems()
-    {
-        $items = AuctionItem::where('bot_status', 'pending')->get();
-        return response()->json($items);
-    }
-
-    /**
      * Send trade offer to Node.js bot
      */
     protected function sendTradeOffer(AuctionItem $item, string $steamId)
     {
         try {
-            $response = Http::post('http://localhost:3002/send-offer', [
+            return $this->requestOffer('http://localhost:3002', [
                 'steam_id'   => $steamId,
                 'asset_id'   => $item->steam_asset_id,
                 'context_id' => $item->contextid,
@@ -109,8 +109,6 @@ class AuctionItemController extends Controller
                 'type'       => 'deposit',   // auction type
                 'db_id'      => $item->id,   // DB anchor
             ]);
-
-            return $response->json();
         } catch (\Exception $e) {
             Log::error('❌ Failed to contact bot for auction trade offer', [
                 'item_id' => $item->id,
