@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use App\Models\User;
+use App\Services\OneTimeCode;
 
 class ForgotPasswordController extends Controller
 {
@@ -24,27 +26,26 @@ class ForgotPasswordController extends Controller
         ]);
 
         $user = User::where('email', $request->email)->first();
+        $code = OneTimeCode::issue($this->account($request->email, $user));
 
-        if (!$user) {
-            return back()->withErrors(['email' => 'No account found with this email.']);
+        session(['password_reset_email' => $request->email]);
+
+        if ($user && $code) {
+            // Send plain text email, after the response so its timing does not show that the account exists
+            app()->terminating(function () use ($user, $code) {
+                try {
+                    Mail::raw("Your GameStuff verification code is: $code", function ($message) use ($user) {
+                        $message->to($user->email)
+                                ->subject('GameStuff Verification Code');
+                    });
+                } catch (\Exception $e) {
+                    \Log::error('Failed to send password reset code', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+                }
+            });
         }
 
-        // 6-digit verification code
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-        session([
-            'password_reset_email' => $user->email,
-            'password_reset_code' => $code,
-            'password_reset_sent_at' => now()
-        ]);
-
-        // Send plain text email
-        Mail::raw("Your GameStuff verification code is: $code", function ($message) use ($user) {
-            $message->to($user->email)
-                    ->subject('GameStuff Verification Code');
-        });
-
-        return back()->with('status', 'Verification code sent to your email.');
+        // The same answer whether or not the account exists or the limit is reached
+        return back()->with('status', 'If an account uses this email, a verification code was sent to it. You can request 5 codes per 15 minutes.');
     }
 
     // Step 2: Verify code and auto-login
@@ -54,27 +55,35 @@ class ForgotPasswordController extends Controller
             'code' => 'required|string|size:6',
         ]);
 
-        if (!session()->has('password_reset_email') || !session()->has('password_reset_code')) {
+        $email = session('password_reset_email');
+
+        if (!$email) {
             return back()->with('error', 'Please start again.');
         }
 
-        // Expired after 10 minutes
-        if (now()->diffInMinutes(session('password_reset_sent_at')) > 10) {
-            session()->forget(['password_reset_email', 'password_reset_code', 'password_reset_sent_at']);
-            return back()->with('error', 'Verification code expired. Try again.');
+        $user = User::where('email', $email)->first();
+
+        if (!OneTimeCode::check($this->account($email, $user), $request->code) || !$user) {
+            return back()->withErrors(['code' => OneTimeCode::FAILED]);
         }
 
-        if ($request->code != session('password_reset_code')) {
-            return back()->withErrors(['code' => 'Invalid verification code.']);
+        session()->forget('password_reset_email');
+
+        // The code replaces the password, not the second factor
+        if ($user->two_factor_enabled) {
+            return app(LoginController::class)->startTwoFactor($request, $user);
         }
 
         // Login user automatically
-        $user = User::where('email', session('password_reset_email'))->first();
         Auth::login($user);
-
-        // Clear session
-        session()->forget(['password_reset_email', 'password_reset_code', 'password_reset_sent_at']);
+        $request->session()->regenerate();
 
         return redirect()->route('user.dashboard')->with('success', 'Verified! You are now logged in.');
+    }
+
+    // Unknown emails are limited too, so they behave the same
+    private function account(string $email, ?User $user): string
+    {
+        return 'reset:' . ($user->id ?? Str::lower($email));
     }
 }

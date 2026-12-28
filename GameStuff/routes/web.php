@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Services\ChatServer;
 use App\Http\Controllers\{
     Auth\LoginController, Auth\RegisterController, DashboardController,
     AdminController, ProfileController, SteamLoginController, 
@@ -148,6 +149,9 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::post('/chat/seen', [MessageApiController::class, 'markAsSeen'])->name('chat.seen');
     Route::post('/messages/mark-seen', [MessageApiController::class, 'markAsSeen']);
 
+    // Proves the logged-in user to the chat server; fetched again on every (re)connect
+    Route::get('/chat-token', fn () => response()->json(['token' => ChatServer::token(auth()->user())]))->name('chat.token');
+
     Route::post('/block-user', [BlockedUserController::class, 'createOrToggle'])
         ->name('block.user')
         ->middleware('auth');
@@ -181,7 +185,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::post('/steam/items/store', [MarketItemController::class, 'store'])->name('steam.items.store');
     Route::post('/item/{id}/buy', [MarketBuyController::class, 'buy'])->name('item.buy');
     Route::post('/item/{id}/return', [MarketReturnController::class, 'returnItem'])->name('item.return');
-    Route::get('/bot/pending-items', [MarketItemController::class, 'pendingItems']);
 
     // User Market Listings
     Route::prefix('/market-listings')->group(function () {
@@ -200,7 +203,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     // Auctions (HTML views only)
     Route::prefix('/auction')->group(function () {
         Route::post('/items/store', [AuctionItemController::class, 'store'])->name('auction.items.store');
-        Route::post('/{id}/end', [AuctionItemController::class, 'endAuction'])->name('auction.end');
+        Route::post('/{id}/end', [AuctionItemController::class, 'endAuction'])->middleware('is_admin')->name('auction.end');
         Route::put('/{id}/update-starting-bid', [UserListingController::class, 'updateStartingBid'])->name('user.auction-listings.update-starting-bid');
         Route::post('/{id}/return', [AuctionReturnController::class, 'returnAuctionItem'])->name('auction.return');
         Route::get('/{id}/receive', [AuctionItemController::class, 'showAuctionReceiveById'])->name('auction.receive');
@@ -217,7 +220,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/create/general', [ReportController::class, 'createGeneralReport'])->name('reports.create.general');
         Route::get('/create/user', [ReportController::class, 'createUserReport'])->name('reports.create.user');
         Route::post('/', [ReportController::class, 'store'])->name('reports.store');
-        Route::post('/{id}/resolve', [ReportController::class, 'resolve'])->name('reports.resolve');
     });
 
     // Admin
@@ -251,7 +253,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::post('/reports/{id}/respond', [ReportController::class, 'respond'])->name('reports.respond');
 
         // Close/Resolve Reports
-        Route::post('/{id}/resolve', [ReportController::class, 'resolve'])->name('reports.resolve');
+        Route::post('/reports/{id}/resolve', [ReportController::class, 'resolve'])->name('reports.resolve');
         
         // User ban status checker
         Route::post('/user/status/check', [UserStatusController::class, 'checkRestrictions'])->name('user.status.check');
@@ -268,25 +270,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::delete('/user/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
     Route::post('/user/two-factor/recovery-codes', [TwoFactorController::class, 'generateNewRecoveryCodes'])->name('two-factor.recovery-codes');
     Route::post('/user/two-factor/resend-code', [TwoFactorController::class, 'resendCode'])->name('two-factor.resend-code');
-
-    // Test Gmail 2FA (dev utility)
-    Route::get('/test-gmail-2fa', function () {
-        try {
-            $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-            \Log::info("Testing Gmail 2FA - Code: {$code}");
-
-            \Mail::send('emails.two-factor-code', ['code' => $code], function ($message) {
-                $message->to(auth()->user()->email)
-                        ->subject('Your Two-Factor Authentication Code - GameStuff');
-            });
-
-            return "Gmail test sent! Check your email for code: {$code}";
-        } catch (\Exception $e) {
-            \Log::error('Gmail test failed: ' . $e->getMessage());
-            return "Gmail Error: " . $e->getMessage();
-        }
-    });
 
     // Market (HTML views)
     Route::get('/market/history', [MarketController::class, 'showHistory'])->name('user.market-history');

@@ -710,7 +710,7 @@
             // Start the timer only if the status message is present (meaning code was just sent/resent)
             @if (session('status') || !empty($errors->any()))
                 // Only start timer if we just attempted to send or if there's an error from the form
-                const codeSent = "{{ session('status') }}";
+                const codeSent = @js(session('status') ?? '');
                 if (codeSent.includes('code was sent') || codeSent.includes('verification code')) {
                     updateResendTimer();
                 }

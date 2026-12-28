@@ -12,8 +12,6 @@ class VerifyCsrfToken extends Middleware
      * @var array<int, string>
      */
     protected $except = [
-        '/bot/update-status',
-        'auction/*/bid', 
         'topup/webhook', // authenticated by its PayMongo signature
     ];
 }

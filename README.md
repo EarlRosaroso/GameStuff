@@ -27,7 +27,16 @@ Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or l
 
    Then fill in the database, mail, PayMongo and Steam values in `.env`. `PAYMONGO_WEBHOOK_SECRET` is the secret PayMongo returns when you register the webhook `https://<your-domain>/topup/webhook` for `payment.paid`; without it every webhook is refused.
 3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
-4. In each bot folder, copy `.env.example` to `.env` and add that bot's Steam login.
+4. In `ChatServer`, `BNSBot` and `AUCBot`, copy `.env.example` to `.env`. In each bot folder, add that bot's Steam login.
+5. Generate one shared secret and put the same value in `INTERNAL_API_TOKEN` in all four `.env` files (`GameStuff`, `ChatServer`, `BNSBot`, `AUCBot`):
+
+   ```
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+   Without it the chat server and bots refuse to start, and the web app refuses the bots.
+
+The chat server and bots only accept connections from the same computer.
 
 ## Run
 
@@ -42,7 +51,7 @@ cd AUCBot       && node bot2.js
 
 The bots ask for a Steam Guard code when they sign in. The site opens at http://127.0.0.1:8000.
 
-To close expired auctions every hour, also keep `php artisan schedule:work` running in `GameStuff`.
+Keep `php artisan schedule:work` running in `GameStuff` for scheduled maintenance. The application uses it to close expired auctions hourly, unlock tradable items hourly, close incomplete listings every five minutes, and unban expired users daily.
 
 ## Test
 
@@ -52,6 +61,8 @@ Create an empty database named `gamestuff_test` (the tests load `schema.sql` int
 cd GameStuff
 php artisan test
 ```
+
+For the chat server and bots, run `node --test services.test.js` in the main folder. It does not log in to Steam. For the text shown by the pages, run `node --test views.test.js`.
 
 ## AI search
 

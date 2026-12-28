@@ -1653,8 +1653,8 @@
                 errorDiv.className = 'error-message';
                 errorDiv.innerHTML = `
                     <i class="fas fa-exclamation-triangle"></i>
-                    Failed to load inventory: ${error.message}. 
-                    <a href="${url}" style="color: var(--primary); text-decoration: underline;">Click here to reload the page</a>
+                    Failed to load inventory: ${escapeHtml(error.message)}.
+                    <a href="${escapeHtml(url)}" style="color: var(--primary); text-decoration: underline;">Click here to reload the page</a>
                 `;
                 inventoryContent.prepend(errorDiv);
             });
@@ -2304,7 +2304,7 @@
                                 data.errors[field].forEach(msg => serverMessages.push(msg));
                             }
                             if (errorEl) {
-                                errorEl.innerHTML = serverMessages.join('<br>');
+                                errorEl.innerHTML = serverMessages.map(escapeHtml).join('<br>');
                                 errorEl.style.display = 'block';
                             } else {
                                 alert(serverMessages.join('\n'));

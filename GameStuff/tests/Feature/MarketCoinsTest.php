@@ -11,7 +11,7 @@ class MarketCoinsTest extends CoinTestCase
 {
     private function botReports(MarketItem $item, ?string $status = null)
     {
-        return $this->postJson('/api/bot/update-status', [
+        return $this->botPost('/api/bot/update-status', [
             'id' => $item->id, 'type' => 'buy', 'status_override' => $status,
         ]);
     }

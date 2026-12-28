@@ -8,7 +8,7 @@ use App\Models\Notification;
 use App\Mail\AdminReportResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Http;
+use App\Services\ChatServer;
 use Illuminate\Support\Facades\Storage;
 
 class ReportController extends Controller
@@ -61,7 +61,7 @@ class ReportController extends Controller
         $request->validate([
             'type' => 'required|string',
             'description' => 'required|string',
-            'image' => 'nullable|image|max:2048',
+            'image' => 'nullable|image|mimes:jpg,jpeg,png,gif,bmp,webp|max:2048', // no svg: it can contain scripts
             'reported_user_id' => 'nullable|exists:users,id',
         ]);
 
@@ -121,21 +121,17 @@ class ReportController extends Controller
                 'is_read' => false,
             ]);
 
-            try {
-                Http::post('http://localhost:3000/emit-report', [
-                    'userId' => $admin->id,
-                    'payload' => [
-                        'report_id' => $report->id,
-                        'reporter_id' => $report->user_id,
-                        'reporter_name' => auth()->user()->username,
-                        'report_type' => $reportTypeLabel,
-                        'message' => $message,
-                    ],
-                    'type' => 'user_report',
-                ]);
-            } catch (\Exception $e) {
-                \Log::error('❌ Failed to emit report notification: '.$e->getMessage());
-            }
+            ChatServer::emit('emit-report', [
+                'userId' => $admin->id,
+                'payload' => [
+                    'report_id' => $report->id,
+                    'reporter_id' => $report->user_id,
+                    'reporter_name' => auth()->user()->username,
+                    'report_type' => $reportTypeLabel,
+                    'message' => $message,
+                ],
+                'type' => 'user_report',
+            ]);
         }
 
         // ✅ Return JSON if it's an AJAX request

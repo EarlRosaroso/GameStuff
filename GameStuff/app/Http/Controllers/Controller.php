@@ -19,7 +19,8 @@ class Controller extends BaseController
     {
         try {
             // throw(): the bot answers 4xx/5xx when it did not send the offer
-            return Http::post("{$botUrl}/send-offer", $payload)->throw()->json();
+            return Http::withHeaders(['X-Internal-Token' => config('services.internal.token')])
+                ->post("{$botUrl}/send-offer", $payload)->throw()->json();
         } catch (ConnectionException $e) {
             // On a timeout the bot may still send the offer, so the caller must keep waiting for its report
             if (!str_contains($e->getMessage(), 'cURL error 28')) {

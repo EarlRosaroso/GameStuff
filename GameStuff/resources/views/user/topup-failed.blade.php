@@ -434,7 +434,7 @@
                 const icon = errorText.querySelector('i');
                 errorText.innerHTML = '';
                 errorText.appendChild(icon);
-                errorText.innerHTML += `<span>${error}</span>`;
+                errorText.appendChild(document.createElement('span')).textContent = error;
                 localStorage.removeItem('xendit_error');
             }
 

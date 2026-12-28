@@ -29,22 +29,30 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 | Market Bot Helpers
 |--------------------------------------------------------------------------
 */
-Route::post('/bot/update-status', [MarketBotController::class, 'updateStatus']);
+// Polled by the pages: returns only the trade status
 Route::get('/steam/trade-status/db/{id}', [MarketBotController::class, 'tradeStatusByDbId']);
-Route::get('/bot/item/{id}', [MarketBotController::class, 'getItemByDbId']);
-Route::get('/bot/item-by-assetid/{assetid}', [MarketBotController::class, 'getItemByAssetId']);
-Route::get('/bot/item-by-class/{classid}/{instanceid}', [MarketBotController::class, 'getItemByClassInstance']);
+
+Route::middleware('internal')->group(function () {
+    Route::post('/bot/update-status', [MarketBotController::class, 'updateStatus']);
+    Route::get('/bot/item/{id}', [MarketBotController::class, 'getItemByDbId']);
+    Route::get('/bot/item-by-assetid/{assetid}', [MarketBotController::class, 'getItemByAssetId']);
+    Route::get('/bot/item-by-class/{classid}/{instanceid}', [MarketBotController::class, 'getItemByClassInstance']);
+});
 
 /*
 |--------------------------------------------------------------------------
 | Auction Bot Helpers
 |--------------------------------------------------------------------------
 */
-Route::post('/auction-bot/update-status-auction', [AuctionBotController::class, 'updateStatusAuction']);
+// Polled by the pages: returns only the trade status
 Route::get('/auction-bot/trade-status/db/{id}', [AuctionBotController::class, 'auctionTradeStatusByDbId']);
-Route::get('/auction-bot/item/{id}', [AuctionBotController::class, 'getAuctionItemByDbId']);
-Route::get('/auction-bot/item-by-assetid/{assetid}', [AuctionBotController::class, 'getAuctionItemByAssetId']);
-Route::get('/auction-bot/item-by-class/{classid}/{instanceid}', [AuctionBotController::class, 'getAuctionItemByClassInstance']);
+
+Route::middleware('internal')->group(function () {
+    Route::post('/auction-bot/update-status-auction', [AuctionBotController::class, 'updateStatusAuction']);
+    Route::get('/auction-bot/item/{id}', [AuctionBotController::class, 'getAuctionItemByDbId']);
+    Route::get('/auction-bot/item-by-assetid/{assetid}', [AuctionBotController::class, 'getAuctionItemByAssetId']);
+    Route::get('/auction-bot/item-by-class/{classid}/{instanceid}', [AuctionBotController::class, 'getAuctionItemByClassInstance']);
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -58,11 +66,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auction/{id}/bid-history', [AuctionBidController::class, 'bidHistory']);
 
     // End auction
-    Route::post('/auction/{id}/end', [AuctionBidController::class, 'endAuction']);
+    Route::post('/auction/{id}/end', [AuctionBidController::class, 'endAuction'])->middleware('is_admin');
 
     // Auction items
     Route::post('/auction-items', [AuctionItemController::class, 'store']);
-    Route::get('/auction-items/pending', [AuctionItemController::class, 'pendingItems']);
     Route::get('/auction-items/{id}/leaderboard', [AuctionItemController::class, 'getLeaderboard']);
 });
 

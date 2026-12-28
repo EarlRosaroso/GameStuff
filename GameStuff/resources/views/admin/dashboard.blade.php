@@ -1140,9 +1140,11 @@
         @csrf
     </form>
 
-<script src="http://localhost:3000/socket.io/socket.io.js"></script>
+<script src="{{ config('services.chat.url') }}/socket.io/socket.io.js"></script>
+<x-chat-socket />
+<script src="{{ asset('js/escape-html.js') }}"></script>
 <script>
-const socket = io('http://localhost:3000');
+const socket = connectChat();
 
 // --- REAL-TIME NOTIFICATIONS ---
 socket.on('notification:new', (data) => {
@@ -1163,13 +1165,13 @@ socket.on('notification:new', (data) => {
     notifEl.innerHTML = `
         <div class="notification-type">USER REPORT • NEW</div>
         <div class="notification-content">
-            <strong>Report #${data.report_id}</strong><br>
-            ${data.reporter_name} (UID ${data.reporter_id}) - ${data.report_type}
+            <strong>Report #${escapeHtml(data.report_id)}</strong><br>
+            ${escapeHtml(data.reporter_name)} (UID ${escapeHtml(data.reporter_id)}) - ${escapeHtml(data.report_type)}
         </div>
         <div class="notification-time">Just now</div>
     `;
     notifEl.addEventListener('click', () => {
-        if (data.report_link) window.location.href = data.report_link;
+        if (data.report_link?.startsWith('/')) window.location.href = data.report_link;
     });
 
     container.prepend(notifEl);
@@ -1221,13 +1223,13 @@ async function loadNotifications() {
             notifEl.innerHTML = `
                 <div class="notification-type">USER REPORT • ${n.is_read ? 'READ' : 'NEW'}</div>
                 <div class="notification-content">
-                    <strong>Report #${n.report_id}</strong><br>
-                    ${n.reporter_name} (UID ${n.reporter_id}) - ${n.report_type}
+                    <strong>Report #${escapeHtml(n.report_id)}</strong><br>
+                    ${escapeHtml(n.reporter_name)} (UID ${escapeHtml(n.reporter_id)}) - ${escapeHtml(n.report_type)}
                 </div>
                 <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
             `;
             
-            if (n.report_link) {
+            if (n.report_link?.startsWith('/')) {
                 notifEl.style.cursor = 'pointer';
                 notifEl.addEventListener('click', () => window.location.href = n.report_link);
             }

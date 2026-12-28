@@ -1,7 +1,11 @@
+// The shared secret comes from .env in this folder (see .env.example)
+process.loadEnvFile(require('path').join(__dirname, '.env'));
+
+const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const fetch = require('node-fetch');
+const { token: internalToken, requireInternalToken } = require('../internal-token');
 
 const app = express();
 const server = http.createServer(app);
@@ -13,46 +17,125 @@ const io = new Server(server, {
   }
 });
 
+// Every HTTP route here is for Laravel only
+app.use(requireInternalToken);
 app.use(express.json()); // JSON body parsing
 
-// --- TRACKING OBJECTS ---
-const userSockets = {};          // socket.id => { userId, username, room }
-const userRoomMap = {};          // userId => roomId for chat
-const auctionLeaderboards = {};  // auctionId => { username: highestBid }
-const auctionBidHistory = {};    // auctionId => [{ username, bid, time }]
-
 // --- HELPERS ---
-async function saveMessageToLaravel({ senderId, receiverId, roomId, message }) {
+const chatKey = crypto.createHmac('sha256', internalToken).update('chat-token').digest('hex');
+
+// Returns the user of a token made by App\Services\ChatServer::token(), or null if it is forged, malformed or expired
+function verifyToken(token) {
+  if (typeof token !== 'string') return null;
+
+  const [payload, signature] = token.split('.');
+  const expected = crypto.createHmac('sha256', chatKey).update(payload).digest();
+  const given = Buffer.from(signature || '', 'hex');
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+
+  let user;
   try {
-    await fetch('http://localhost:8000/api/chat/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ sender_id: senderId, receiver_id: receiverId, room_id: roomId, message })
+    user = JSON.parse(Buffer.from(payload, 'base64url'));
+  } catch {
+    return null;
+  }
+  const valid = Number.isSafeInteger(user?.id) && typeof user.username === 'string' && user.exp > Date.now() / 1000;
+  return valid ? user : null;
+}
+
+function chatRoom(userA, userB) {
+  const ids = [userA, userB].sort((a, b) => a - b);
+  return `chat_between_${ids[0]}_${ids[1]}`;
+}
+
+// --- SOCKET CONNECTION ---
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(); // guest
+
+  socket.data.user = verifyToken(token);
+  next(socket.data.user ? undefined : new Error('Unauthorized'));
+});
+
+io.on('connection', (socket) => {
+  const { user } = socket.data;
+  const username = user?.username || 'Guest';
+
+  // --- CHAT LOGIC (logged-in users only) ---
+  if (user) {
+    socket.join(`user_${user.id}`);
+
+    let room = null; // the chat that is open on this page
+
+    socket.on('chat:join', (data) => {
+      const otherUserId = data?.otherUserId;
+      if (!Number.isSafeInteger(otherUserId)) return;
+
+      if (room) socket.leave(room);
+      room = chatRoom(user.id, otherUserId);
+      socket.join(room);
     });
-  } catch (err) {
-    console.error('❌ Failed to save message to Laravel:', err);
-  }
-}
 
-async function fetchUsername(userId) {
-  try {
-    const res = await fetch(`http://localhost:8000/api/users/${userId}/username`);
-    if (res.ok) {
-      const data = await res.json();
-      return data.username || `User ${userId}`;
+    for (const event of ['chat:typing', 'chat:stop_typing']) {
+      socket.on(event, () => {
+        if (room) socket.to(room).emit(event, { username });
+      });
     }
-  } catch (err) {
-    console.error('❌ Failed to fetch username:', err);
   }
-  return `User ${userId}`;
-}
 
-function getTop5(bidders) {
-  return Object.entries(bidders)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([username, bid]) => ({ username, bid }));
-}
+  // --- AUCTIONS (guests may watch) ---
+  socket.on('auction:join', (data) => {
+    const auctionId = data?.auctionId;
+    if (!Number.isSafeInteger(auctionId)) return;
+
+    const room = `auction_${auctionId}`;
+    if (socket.rooms.has(room)) return; // Avoid double join
+
+    socket.join(room);
+    io.to(room).emit('auction:userJoined', { auctionId, username });
+  });
+
+  socket.on('disconnecting', () => {
+    for (const room of socket.rooms) {
+      if (room.startsWith('auction_')) {
+        io.to(room).emit('auction:userLeft', { auctionId: room.replace('auction_', ''), username });
+      }
+    }
+  });
+});
+
+// --- CHAT MESSAGE (saved by Laravel) ---
+app.post('/emit-chat-message', (req, res) => {
+  const { senderId, senderUsername, receiverId, message } = req.body;
+  if (!senderId || !receiverId || !message) {
+    return res.status(400).send({ error: 'Missing senderId, receiverId or message' });
+  }
+
+  io.to(chatRoom(senderId, receiverId)).emit('chat:receive', { senderId, senderUsername, message });
+  res.sendStatus(200);
+});
+
+// --- MESSAGES SEEN (saved by Laravel) ---
+app.post('/emit-chat-seen', (req, res) => {
+  const { seenBy, otherUserId, seenAt } = req.body;
+  if (!seenBy || !otherUserId || !seenAt) {
+    return res.status(400).send({ error: 'Missing seenBy, otherUserId or seenAt' });
+  }
+
+  io.to(chatRoom(seenBy, otherUserId)).emit('chat:seen', { seenBy, seenAt });
+  res.sendStatus(200);
+});
+
+// --- NEW BID (saved by Laravel) ---
+app.post('/emit-bid', (req, res) => {
+  const { auctionId, newBid, bidderName, time } = req.body;
+  if (!auctionId || !newBid || !bidderName) {
+    return res.status(400).send({ error: 'Missing auctionId, newBid or bidderName' });
+  }
+
+  io.to(`auction_${auctionId}`).emit('auction:bidUpdated', { auctionId, newBid, bidderName, time });
+  res.sendStatus(200);
+});
 
 // --- PURCHASE NOTIFICATION ---
 app.post('/emit-purchase', (req, res) => {
@@ -60,128 +143,7 @@ app.post('/emit-purchase', (req, res) => {
   if (!userId || !payload) return res.status(400).send({ error: 'Missing userId or payload' });
 
   io.to(`user_${userId}`).emit('notification:new', { ...payload, type: 'purchase' });
-  console.log(`📣 Real-time purchase notification sent to user_${userId}:`, payload);
   res.sendStatus(200);
-});
-
-// --- SOCKET CONNECTION ---
-io.on('connection', (socket) => {
-  console.log(`✅ Socket connected: ${socket.id}`);
-
-  // --- CHAT LOGIC (unchanged) ---
-  socket.on('global:join', ({ userId }) => {
-    const room = `user_${userId}`;
-    socket.join(room);
-    userSockets[userId] = socket.id;
-    console.log(`🌍 User ${userId} joined personal room: ${room}`);
-  });
-
-  socket.on('chat:join', ({ userId, otherUserId }) => {
-    const ids = [userId, otherUserId].sort((a, b) => a - b);
-    const roomId = `chat_between_${ids[0]}_${ids[1]}`;
-    socket.join(roomId);
-    socket.join(`user_${userId}`);
-    userSockets[userId] = socket.id;
-    userRoomMap[userId] = roomId;
-    console.log(`👥 User ${userId} joined ${roomId} + user_${userId}`);
-  });
-
-  socket.on('chat:leave', ({ userId }) => {
-    const roomId = userRoomMap[userId];
-    if (roomId) {
-      socket.leave(roomId);
-      delete userRoomMap[userId];
-      console.log(`🚪 User ${userId} left room ${roomId}`);
-    }
-  });
-
-  socket.on('chat:send', async ({ senderId, senderUsername, receiverId, message }) => {
-    const ids = [senderId, receiverId].sort((a, b) => a - b);
-    const roomId = `chat_between_${ids[0]}_${ids[1]}`;
-
-    io.to(roomId).emit('chat:receive', { senderId, senderUsername, message });
-    io.to(`user_${receiverId}`).emit('chat:notify', { fromUserId: senderId, fromUsername: senderUsername, message });
-
-    console.log(`📨 ${senderUsername} (${senderId}) ➜ ${receiverId} in ${roomId}: ${message}`);
-    await saveMessageToLaravel({ senderId, receiverId, roomId, message });
-  });
-
-  socket.on('chat:seen', async ({ userId, otherUserId, roomId }) => {
-    const seenAt = new Date().toISOString();
-    socket.to(roomId).emit('chat:seen', { seenBy: userId, roomId, seenAt });
-    try {
-      await fetch('http://localhost:8000/api/chat/seen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ receiver_id: userId, sender_id: otherUserId, seen_at: seenAt })
-      });
-    } catch (err) {
-      console.error('❌ Failed to mark as seen in Laravel:', err);
-    }
-  });
-
-const roomUsers = {}; // track users per auction room
-const userSockets = {}; // track socket → { username, room }
-
-// Auction join
-socket.on('auction:join', ({ auctionId, username }) => {
-  const room = `auction_${auctionId}`;
-  const prev = userSockets[socket.id];
-
-  // Avoid double join
-  if (prev?.room === room) return;
-
-  // Join room and track user
-  socket.join(room);
-  userSockets[socket.id] = { username, room };
-
-  if (!roomUsers[room]) roomUsers[room] = {};
-  roomUsers[room][socket.id] = username;
-
-  console.log(`🏷️ ${username} (${socket.id}) joined ${room}`);
-
-  // Notify all users in the room
-  io.to(room).emit('auction:userJoined', { auctionId, username });
-
-  // Emit full updated people list
-  io.to(room).emit('auction:people', Object.values(roomUsers[room]));
-
-  socket.emit('request-initial-data'); // optional
-});
-
-// Place bid
-socket.on('auction:placeBid', ({ auctionId, newBid, bidderName, userId }) => {
-  const room = `auction_${auctionId}`;
-  const now = new Date();
-
-  console.log(`💰 Bid placed: User=${bidderName} (ID=${userId}) | Auction Item ID=${auctionId} | Amount=${newBid} GSCoins | Time=${now.toLocaleString()}`);
-
-  // Broadcast bid update
-  io.to(room).emit('auction:bidUpdated', {
-    auctionId,
-    newBid,
-    bidderName,
-    userId,
-    time: now.toISOString()
-  });
-});
-
-// --- AUCTION ENDED (broadcast to everyone in room) ---
-socket.on('auction:ended', ({ auctionId, winnerName, winningBid }) => {
-  const room = `auction_${auctionId}`;
-  console.log(`🏁 Auction ${auctionId} ended! Winner: ${winnerName}, Bid: ${winningBid}`);
-
-  io.to(room).emit('auction:ended', {
-    auctionId,
-    winnerName,
-    winningBid
-  });
-
-  // (Optional) Also announce globally to all connected users
-  io.emit('global:announcement', {
-    type: 'auction-ended',
-    message: `Auction #${auctionId} has ended! Winner: ${winnerName} — ₱${winningBid}`
-  });
 });
 
 // --- AUCTION NOTIFICATION ---
@@ -194,8 +156,6 @@ app.post('/emit-auction', (req, res) => {
 
   // Send directly to the user’s personal room
   io.to(`user_${userId}`).emit('notification:auction', { type, data: payload });
-
-  console.log(`📣 Real-time auction notification sent to user_${userId}:`, { type, payload });
   res.sendStatus(200);
 });
 
@@ -205,14 +165,11 @@ app.post('/emit-auction-finished', (req, res) => {
 
   if (!auctionId) return res.status(400).send({ error: 'Missing auctionId' });
 
-  const room = `auction_${auctionId}`;
-  io.to(room).emit('auction_finished', { auctionId });
-
-  console.log(`📣 [auction_finished] event sent to room: ${room}`);
+  io.to(`auction_${auctionId}`).emit('auction_finished', { auctionId });
   res.sendStatus(200);
 });
 
-// --- SYSTEM ANNOUNCEMENT NOTIFICATION (⚠️ ADD THIS) ---
+// --- SYSTEM ANNOUNCEMENT NOTIFICATION ---
 app.post('/emit-system', (req, res) => {
   const { userId, payload } = req.body;
 
@@ -224,45 +181,18 @@ app.post('/emit-system', (req, res) => {
     type: 'system',
     data: payload
   });
-
-  console.log(`📣 Real-time system announcement sent to user_${userId}:`, payload);
   res.sendStatus(200);
 });
 
-// Disconnect
-socket.on('disconnect', () => {
-  const user = userSockets[socket.id];
-  if (!user) return;
-
-  const { username, room } = user;
-  console.log(`🔴 Disconnected: ${username} (${socket.id})`);
-
-  // Remove user from room tracking
-  if (roomUsers[room]) {
-    delete roomUsers[room][socket.id];
-
-    // Emit updated people list
-    io.to(room).emit('auction:people', Object.values(roomUsers[room]));
-  }
-
-  // Notify others
-  if (room?.startsWith('auction_')) {
-    io.to(room).emit('auction:userLeft', { auctionId: room.replace('auction_', ''), username });
-  }
-
-  delete userSockets[socket.id];
-});
-});
-
-// --- REPORT NOTIFICATION ---
+// --- REPORT NOTIFICATION (sent once per admin) ---
 app.post('/emit-report', (req, res) => {
   const { userId, payload, type } = req.body;
 
-  if (!payload || !payload.report_id) {
+  if (!userId || !payload || !payload.report_id) {
     return res.status(400).send({ error: 'Invalid payload' });
   }
 
-  io.emit('notification:new', {
+  io.to(`user_${userId}`).emit('notification:new', {
     type: type || 'user_report',
     report_id: payload.report_id,
     reporter_id: payload.reporter_id,
@@ -271,12 +201,10 @@ app.post('/emit-report', (req, res) => {
     message: payload.message,
     report_link: `/admin/reports/${payload.report_id}`,
   });
-
-  console.log(`📢 Report emitted by ${payload.reporter_name}`);
   res.sendStatus(200);
 });
 
 // --- START SERVER ---
-server.listen(3000, () => {
+server.listen(3000, process.env.HOST || '127.0.0.1', () => {
   console.log('🚀 Socket.IO server running at http://localhost:3000');
 });

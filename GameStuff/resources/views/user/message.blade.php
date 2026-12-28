@@ -880,15 +880,14 @@
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <x-chat-socket />
     <script>
         // Messages page JavaScript
         document.addEventListener('DOMContentLoaded', () => {
-            const user = @json(auth()->user());
-            const recipient = @json($chatUser);
-            const item = @json($item ?? null);
-            const room = `chat_between_${Math.min(user.id, recipient.id)}_${Math.max(user.id, recipient.id)}`;
+            const user = @js(auth()->user()->only('id', 'username'));
+            const recipient = @js($chatUser->only('id', 'username'));
 
-            const socket = io('http://localhost:3000');
+            const socket = connectChat();
             const msgBox = document.getElementById('messageInput');
             const sendBtn = document.getElementById('sendBtn');
             const messageArea = document.getElementById('messages');
@@ -1014,18 +1013,11 @@
 
             // Typing indicators
             msgBox.addEventListener('input', () => {
-                socket.emit('chat:typing', {
-                    roomId: room,
-                    userId: user.id,
-                    username: user.username
-                });
+                socket.emit('chat:typing');
 
                 clearTimeout(typingTimer);
                 typingTimer = setTimeout(() => {
-                    socket.emit('chat:stop_typing', {
-                        roomId: room,
-                        userId: user.id
-                    });
+                    socket.emit('chat:stop_typing');
                 }, TYPING_TIMEOUT);
             });
 
@@ -1051,12 +1043,6 @@
                 const isFromOtherUser = last.classList.contains('received');
 
                 if (isFromOtherUser && lastIndex !== lastSeenMessageIndex) {
-                    socket.emit('chat:seen', {
-                        userId: user.id,
-                        otherUserId: recipient.id,
-                        roomId: room
-                    });
-
                     fetch('/messages/mark-seen', {
                         method: 'POST',
                         headers: {
@@ -1064,9 +1050,7 @@
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
                         },
                         body: JSON.stringify({
-                            user_id: user.id,
-                            other_user_id: recipient.id,
-                            item_id: item?.id ?? null
+                            otherUserId: recipient.id
                         })
                     }).catch(err => console.error('❌ Failed to save seen time:', err));
 
@@ -1092,9 +1076,7 @@
             socket.on('connect', () => {
                 console.log('✅ Connected to socket server');
                 socket.emit('chat:join', {
-                    userId: user.id,
-                    otherUserId: recipient.id,
-                    roomId: room
+                    otherUserId: recipient.id
                 });
             });
 
@@ -1144,7 +1126,7 @@
                                 </a>
                             </div>
                         </div>
-                        <div class="message-content">${msg}</div>
+                        <div class="message-content">${escapeHtml(msg)}</div>
                         <div class="message-footer">
                             <span class="timestamp">${sentAt}</span>
                             <span class="seen-indicator"></span>
@@ -1160,16 +1142,11 @@
                 scrollToBottom();
 
                 // Stop typing indicator
-                socket.emit('chat:stop_typing', {
-                    roomId: room,
-                    userId: user.id
-                });
+                socket.emit('chat:stop_typing');
 
-                // Send to server and socket
+                // Send to the server, which also delivers it live
                 const payload = {
-                    sender_id: user.id,
                     receiver_id: recipient.id,
-                    item_id: item?.id ?? null,
                     message: originalMessage
                 };
 
@@ -1192,18 +1169,7 @@
                         return;
                     }
 
-                    if (data.success) {
-                        console.log('✅ Message saved, emitting via socket');
-                        // Emit the message via socket for real-time delivery
-                        socket.emit('chat:send', {
-                            roomId: room,
-                            senderId: user.id,
-                            senderUsername: user.username,
-                            receiverId: recipient.id,
-                            message: originalMessage,
-                            timestamp: new Date().toISOString()
-                        });
-                    } else {
+                    if (!data.success) {
                         console.error('❌ Message not saved:', data);
                         // Optional: Remove the message from UI if save failed
                         div.remove();
@@ -1271,11 +1237,11 @@
                                     </div>
                                 </a>
                                 <span class="username other">
-                                    ${senderUsername || '{{ $chatUser->username }}'}
+                                    ${escapeHtml(senderUsername || recipient.username)}
                                 </span>
                             </div>
                         </div>
-                        <div class="message-content">${message}</div>
+                        <div class="message-content">${escapeHtml(message)}</div>
                         <div class="message-footer">
                             <span class="timestamp">${receivedAt}</span>
                         </div>
@@ -1291,8 +1257,8 @@
             });
 
             // Real-time "seen" indicator
-            socket.on('chat:seen', ({ seenBy, roomId, seenAt }) => {
-                console.log('👀 Received seen event', { seenBy, roomId, seenAt });
+            socket.on('chat:seen', ({ seenBy, seenAt }) => {
+                console.log('👀 Received seen event', { seenBy, seenAt });
 
                 // Don't show seen to yourself
                 if (seenBy === user.id) return;

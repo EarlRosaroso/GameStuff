@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail; // Needed for sending the verification code
+use App\Services\OneTimeCode;
 
 class AccountController extends Controller
 {
@@ -25,15 +26,17 @@ class AccountController extends Controller
             return back()->withErrors(['current_password' => 'Current password is incorrect.']);
         }
 
+        // 2. Generate and send verification code to the CURRENT email
+        $code = OneTimeCode::issue("change:{$user->id}");
+        if (!$code) {
+            return back()->withErrors(['code' => OneTimeCode::THROTTLED]);
+        }
+
         // Store NEW hashed password in session
         session([
             'pending_change_type' => 'password',
             'pending_change_data' => Hash::make($request->new_password),
         ]);
-
-        // 2. Generate and send verification code to the CURRENT email
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        session(['change_verification_code' => $code, 'change_code_sent_at' => now()]);
 
         try {
             Mail::raw("A request was made to change your GameStuff password. Your verification code is: $code", function($message) use ($user) {
@@ -41,7 +44,7 @@ class AccountController extends Controller
                         ->subject('GameStuff Sensitive Account Change Verification');
             });
         } catch (\Exception $e) {
-            session()->forget(['pending_change_type', 'pending_change_data', 'change_verification_code', 'change_code_sent_at']);
+            session()->forget(['pending_change_type', 'pending_change_data']);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
         }
 
@@ -68,15 +71,17 @@ class AccountController extends Controller
             return back()->withErrors(['current_password' => 'Current password is incorrect.']);
         }
 
+        // 2. Generate and send verification code to the CURRENT email
+        $code = OneTimeCode::issue("change:{$user->id}");
+        if (!$code) {
+            return back()->withErrors(['code' => OneTimeCode::THROTTLED]);
+        }
+
         // Store NEW email in session
         session([
             'pending_change_type' => 'email',
             'pending_change_data' => $request->new_email,
         ]);
-
-        // 2. Generate and send verification code to the CURRENT email
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        session(['change_verification_code' => $code, 'change_code_sent_at' => now()]);
 
         try {
             Mail::raw("A request was made to change your GameStuff email to {$request->new_email}. Your verification code is: $code", function($message) use ($user) {
@@ -84,7 +89,7 @@ class AccountController extends Controller
                         ->subject('GameStuff Sensitive Account Change Verification');
             });
         } catch (\Exception $e) {
-            session()->forget(['pending_change_type', 'pending_change_data', 'change_verification_code', 'change_code_sent_at']);
+            session()->forget(['pending_change_type', 'pending_change_data']);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
         }
 
@@ -116,25 +121,18 @@ class AccountController extends Controller
     public function verifyChange(Request $request)
     {
         // 1. Make sure session data exists
-        if (!session()->has('pending_change_type') || !session()->has('change_verification_code')) {
+        if (!session()->has('pending_change_type')) {
             return redirect()->route('user.profile')->with('error', 'No verification process found.');
-        }
-
-        // 2. Check if the code has expired (valid for 10 minutes only)
-        if (now()->diffInMinutes(session('change_code_sent_at')) > 10) {
-            session()->forget(['pending_change_type', 'pending_change_data', 'change_verification_code', 'change_code_sent_at']);
-            return redirect()->route('user.profile')->with('error', 'Verification code expired. Please request a new one.');
         }
 
         $request->validate(['code' => 'required|string|size:6']);
 
-        $expected = session('change_verification_code');
+        $user = auth()->user();
 
-        if (! $expected || hash_equals((string)$expected, (string)$request->code) === false) {
-            return back()->withErrors(['code' => 'Invalid verification code.']);
+        if (!OneTimeCode::check("change:{$user->id}", $request->code)) {
+            return back()->withErrors(['code' => OneTimeCode::FAILED]);
         }
 
-        $user = auth()->user();
         $changeType = session('pending_change_type');
         $data = session('pending_change_data');
         $message = '';
@@ -154,7 +152,7 @@ class AccountController extends Controller
         }
 
         // Clear all pending session data
-        session()->forget(['pending_change_type', 'pending_change_data', 'change_verification_code', 'change_code_sent_at']);
+        session()->forget(['pending_change_type', 'pending_change_data']);
 
         // For email change, you may want to re-authenticate the user or force a login for security.
         return redirect()->route('user.profile')->with('success', $message);
@@ -174,8 +172,10 @@ class AccountController extends Controller
         $subject = ($changeType === 'password') ? 'Password Change Verification' : 'Email Change Verification';
 
         // generate new 6-digit code
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        session(['change_verification_code' => $code, 'change_code_sent_at' => now()]);
+        $code = OneTimeCode::issue("change:{$user->id}");
+        if (!$code) {
+            return back()->withErrors(['code' => OneTimeCode::THROTTLED]);
+        }
 
         try {
             Mail::raw("A request was made to confirm your account change. Your NEW verification code is: $code", function($message) use ($user, $subject) {

@@ -1,0 +1,521 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Sleep;
+use Illuminate\Testing\TestResponse;
+use LightOpenID;
+use PHPUnit\Framework\Assert;
+
+class LoginSecurityTest extends CoinTestCase
+{
+    private array $logs = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Event::listen(MessageLogged::class, function ($log) {
+            $this->logs[] = $log->message . json_encode($log->context);
+        });
+    }
+
+    private function user2fa(): User
+    {
+        return tap($this->user())->update(['two_factor_enabled' => true, 'two_factor_email' => 'second@example.com']);
+    }
+
+    private function login(User $user, string $password = 'password', array $extra = []): TestResponse
+    {
+        return $this->post('/login', ['email' => $user->email, 'password' => $password] + $extra);
+    }
+
+    private function mails()
+    {
+        return Mail::mailer()->getSymfonyTransport()->messages();
+    }
+
+    /** The code in the last email, or the last one to this address */
+    private function code(?string $to = null): string
+    {
+        $mail = $this->mails()->map->getOriginalMessage()
+            ->last(fn ($mail) => !$to || $mail->getTo()[0]->getAddress() === $to);
+        // The HTML templates contain other 6-digit numbers (colours)
+        preg_match('/(?<![#\w])\d{6}(?!\w)/', strip_tags(preg_replace('/<style.*?<\/style>/s', '', $mail->getHtmlBody() ?? $mail->getTextBody())), $match);
+
+        return $match[0];
+    }
+
+    private function wrong(string $code): string
+    {
+        return $code === '000000' ? '000001' : '000000';
+    }
+
+    private function newSession(): void
+    {
+        auth()->logout();
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+    }
+
+    private function breakMail(): void
+    {
+        config(['mail.mailers.array' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 1]]);
+        Mail::purge('array');
+    }
+
+    private function assertCodeNotLogged(string $code): void
+    {
+        $this->assertStringNotContainsString($code, implode("\n", $this->logs));
+    }
+
+    public function test_password_login_is_limited_per_email_and_address(): void
+    {
+        [$user, $other] = [$this->user(), $this->user()];
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->newSession();
+            $this->login($user, 'wrong-password')->assertSessionHas('error', 'Invalid credentials');
+        }
+
+        $this->newSession();
+        $this->login($user)->assertSessionHas('error', 'Too many login attempts. Please try again in a minute.');
+        $this->assertGuest();
+
+        $this->login($other)->assertRedirect(route('user.dashboard'));
+        $this->newSession();
+        $this->travel(61)->seconds();
+        $this->login($user)->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_other_spellings_of_an_email_share_its_login_limit(): void
+    {
+        $user = $this->user();
+        $user->update(['email' => 'spelling@example.com']);
+
+        // An unknown email gets the same answers, so the limit does not show who has an account
+        foreach (['spelling', 'nobody'] as $name) {
+            $spellings = [
+                "{$name}@example.com", strtoupper($name) . '@example.com', "{$name}\u{34F}@example.com",
+                "{$name}@example.com\u{FE0F}", "{$name}@example.com\u{A0}\u{34F}",
+            ];
+            foreach ($spellings as $email) {
+                $this->post('/login', ['email' => $email, 'password' => 'wrong-password'])->assertSessionHas('error', 'Invalid credentials');
+            }
+            foreach (["{$name}\u{FE0F}@example.com", "{$name}@example.com"] as $email) {
+                $this->post('/login', ['email' => $email, 'password' => 'password'])
+                    ->assertSessionHas('error', 'Too many login attempts. Please try again in a minute.');
+            }
+        }
+        $this->assertGuest();
+    }
+
+    public function test_simultaneous_logins_wait_for_each_other(): void
+    {
+        $user = $this->user();
+        $other = Cache::lock("code-lock:login:{$user->id}|127.0.0.1", 60); // another request is counting
+        $this->assertTrue($other->get());
+        Sleep::fake();
+        $waited = 0;
+        Sleep::whenFakingSleep(function () use ($other, &$waited) {
+            $waited++;
+            $other->release();
+        });
+
+        $this->login($user)->assertRedirect(route('user.dashboard'));
+        $this->assertSame(1, $waited);
+    }
+
+    public function test_login_starts_a_new_session(): void
+    {
+        $this->withSession(['_token' => 'known']);
+        $id = session()->getId();
+
+        $this->login($this->user());
+
+        $this->assertNotSame($id, session()->getId());
+        $this->assertNotSame('known', session()->token());
+    }
+
+    public function test_2fa_login_creates_nothing_before_the_code_is_verified(): void
+    {
+        $user = $this->user2fa();
+        $response = $this->login($user, 'password', ['remember' => 'on'])->assertRedirect(route('2fa.verify'));
+
+        $this->assertGuest();
+        $remember = auth()->guard()->getRecallerName();
+        $this->assertNull($response->getCookie($remember, false)?->getValue());
+
+        $code = $this->code();
+        $this->post('/2fa/verify', ['code' => $this->wrong($code)])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $token = session()->token();
+        $this->post('/2fa/verify', ['code' => $code])->assertRedirect(route('user.dashboard'))->assertCookie($remember);
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotSame($token, session()->token());
+        $this->assertCodeNotLogged($code);
+        $this->assertCodeNotLogged($this->wrong($code));
+    }
+
+    public function test_2fa_guesses_are_limited_across_sessions_and_resends(): void
+    {
+        $user = $this->user2fa();
+
+        for ($i = 0; $i < 5; $i++) {
+            if ($i === 3) {
+                $this->postJson('/2fa/resend')->assertOk();
+            } elseif ($i % 2 === 0) {
+                $this->newSession();
+                $this->login($user)->assertRedirect(route('2fa.verify'));
+            }
+            $this->post('/2fa/verify', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        }
+
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->newSession();
+        $this->login($user);
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->travel(16)->minutes();
+        $this->login($user);
+        $this->post('/2fa/verify', ['code' => $this->code()]);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_2fa_codes_are_limited_per_account(): void
+    {
+        $user = $this->user2fa();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->newSession();
+            $this->login($user)->assertRedirect(route('2fa.verify'));
+        }
+
+        $this->postJson('/2fa/resend')->assertStatus(429)->assertJson(['success' => false]);
+        $this->newSession();
+        $this->login($user)->assertRedirect(route('login'))->assertSessionHas('error');
+        $this->assertCount(5, $this->mails());
+    }
+
+    public function test_one_code_never_gets_more_than_five_guesses(): void
+    {
+        $user = $this->user2fa();
+        $this->login($user);
+        $this->post('/2fa/verify', ['code' => 'x' . 12345]); // malformed: not a guess
+        $this->post('/2fa/verify', ['code' => $this->wrong($this->code())]);
+
+        // A new code near the end of the account's window outlives that window
+        $this->travel(14)->minutes();
+        $this->postJson('/2fa/resend')->assertOk();
+        for ($i = 0; $i < 4; $i++) {
+            $this->post('/2fa/verify', ['code' => $this->wrong($this->code())]);
+        }
+        $this->travel(2)->minutes();
+        $this->post('/2fa/verify', ['code' => $this->wrong($this->code())]);
+
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_a_code_expires_after_ten_minutes(): void
+    {
+        $user = $this->user2fa();
+        $this->login($user);
+        $this->travel(601)->seconds();
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->postJson('/2fa/resend')->assertOk();
+        $this->travel(590)->seconds();
+        $this->post('/2fa/verify', ['code' => $this->code()]);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_code_only_works_in_the_flow_that_sent_it(): void
+    {
+        $user = $this->user2fa();
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+        $reset = $this->code($user->email);
+        $this->login($user);
+        $login = $this->code('second@example.com');
+
+        $this->post('/2fa/verify', ['code' => $reset])->assertSessionHasErrors('code');
+        $this->post('/forgot-password/verify-code', ['code' => $login])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->post('/2fa/verify', ['code' => $login]);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_failed_code_email_lets_nobody_in(): void
+    {
+        $this->breakMail();
+        config(['app.debug' => true]); // debug mode alone must not show codes
+        $user = $this->user2fa();
+
+        $response = $this->login($user)->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertDoesNotMatchRegularExpression('/\d{6}/', session('error'));
+        $this->get('/2fa/verify')->assertRedirect(route('login'));
+
+        // Only a local environment shows the code on screen
+        $this->app['env'] = 'local';
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        $this->login($user)->assertRedirect(route('2fa.verify'));
+        $this->assertGuest();
+        preg_match('/\d{6}/', session('status'), $match);
+        $this->post('/2fa/verify', ['code' => $match[0]]);
+        $this->assertAuthenticatedAs($user);
+        $this->assertCodeNotLogged($match[0]);
+    }
+
+    public function test_password_reset_answers_the_same_for_unknown_emails(): void
+    {
+        $answers = [];
+        foreach ([$this->user()->email, 'nobody@example.com'] as $email) {
+            $this->newSession();
+            for ($i = 0; $i < 6; $i++) {
+                $answers[$email][] = $this->from('/forgot-password')->post('/forgot-password/send-code', ['email' => $email])
+                    ->assertRedirect('/forgot-password')->assertSessionHasNoErrors()->getSession()->get('status');
+            }
+            $this->post('/forgot-password/verify-code', ['code' => 'abcdef'])->assertSessionHasErrors('code');
+            $answers[$email][] = session('errors')->first('code');
+        }
+
+        $this->assertSame(...array_values($answers));
+    }
+
+    public function test_password_reset_code_logs_in_once(): void
+    {
+        $user = $this->user();
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+        $code = $this->code();
+        $token = session()->token();
+
+        $this->post('/forgot-password/verify-code', ['code' => $code])->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotSame($token, session()->token());
+
+        $this->newSession();
+        $this->withSession(['password_reset_email' => $user->email])
+            ->post('/forgot-password/verify-code', ['code' => $code])->assertSessionHasErrors('code');
+        $this->assertGuest();
+        $this->assertCodeNotLogged($code);
+    }
+
+    public function test_password_reset_guesses_are_limited_across_sessions(): void
+    {
+        $user = $this->user();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->newSession();
+            if ($i < 2) {
+                $this->post('/forgot-password/send-code', ['email' => strtoupper($user->email)]);
+            }
+            $this->withSession(['password_reset_email' => $user->email])
+                ->post('/forgot-password/verify-code', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        }
+
+        $this->post('/forgot-password/verify-code', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_password_reset_does_not_skip_2fa(): void
+    {
+        $user = $this->user2fa();
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+
+        $this->post('/forgot-password/verify-code', ['code' => $this->code()])->assertRedirect(route('2fa.verify'));
+        $this->assertGuest();
+
+        $this->post('/2fa/verify', ['code' => $this->code('second@example.com')]);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_registration_limits_guesses_and_resends(): void
+    {
+        $form = fn ($name) => ['username' => $name, 'email' => "{$name}@example.com", 'password' => 'password1', 'password_confirmation' => 'password1'];
+
+        $this->post('/register', $form('newbie1'))->assertRedirect(route('register.verify.form'));
+        $token = session()->token();
+        $this->post('/register/verify', ['code' => $this->code()])->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs(User::where('username', 'newbie1')->sole());
+        $this->assertNotSame($token, session()->token());
+
+        $this->newSession();
+        $this->post('/register', $form('newbie2'));
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/register/verify', ['code' => $this->wrong($this->code())]);
+        }
+        $this->post('/register/resend-code')->assertSessionHas('status');
+        $this->post('/register/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->post('/register/resend-code')->assertSessionHas('status');
+        }
+        $sent = $this->mails()->count();
+        $this->post('/register/resend-code')->assertSessionHasErrors('email');
+        $this->assertCount($sent, $this->mails());
+    }
+
+    public function test_account_changes_limit_guesses_and_resends(): void
+    {
+        $user = $this->user();
+        $change = ['current_password' => 'password', 'new_password' => 'new-password', 'new_password_confirmation' => 'new-password'];
+
+        $this->actingAs($user)->post('/account/change-password', $change)->assertRedirect(route('account.verify.form'));
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/account/verify', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        }
+        for ($i = 0; $i < 4; $i++) {
+            $this->post('/account/resend')->assertSessionHas('status');
+        }
+        $this->post('/account/resend')->assertSessionHasErrors('code');
+        $this->post('/account/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+
+        // A refused request must not swap the change that an earlier code confirms
+        $this->post('/account/change-email', [
+            'current_password' => 'password', 'new_email' => 'evil@example.com', 'new_email_confirmation' => 'evil@example.com',
+        ])->assertSessionHasErrors('code');
+        $this->assertSame('password', session('pending_change_type'));
+
+        $this->travel(16)->minutes();
+        $this->post('/account/change-password', $change);
+        $this->post('/account/verify', ['code' => $this->code()])->assertSessionHas('success');
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+    }
+
+    public function test_2fa_setup_limits_guesses_and_logs_no_code(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+
+        $this->post('/user/two-factor/send-code', ['email' => 'second@example.com'])->assertOk()->assertJsonMissingPath('dev_code');
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/user/two-factor/enable', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        }
+        $this->post('/user/two-factor/resend-code')->assertOk();
+        $this->post('/user/two-factor/enable', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertFalse($user->fresh()->two_factor_enabled);
+
+        $this->travel(16)->minutes();
+        $this->post('/user/two-factor/send-code', ['email' => 'second@example.com'])->assertOk();
+        $this->post('/user/two-factor/enable', ['code' => $this->code()])->assertSessionHas('recovery_codes');
+        $this->assertSame([true, 'second@example.com'], [$user->fresh()->two_factor_enabled, $user->fresh()->two_factor_email]);
+        $this->assertCodeNotLogged($this->code());
+
+        // Replacing or disabling it needs the password
+        $this->post('/user/two-factor/send-code', ['email' => 'evil@example.com'])->assertStatus(409);
+        $this->delete('/user/two-factor/disable', ['password' => 'wrong'])->assertSessionHasErrors('password');
+        $this->assertTrue($user->fresh()->two_factor_enabled);
+        $this->delete('/user/two-factor/disable', ['password' => 'password']);
+        $this->assertFalse($user->fresh()->two_factor_enabled);
+    }
+
+    /** The real library, with only its requests to Steam replaced */
+    private function fakeSteam(): void
+    {
+        $_SERVER['REQUEST_URI'] = '/';
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->app->bindIf(LightOpenID::class, fn ($app, $params) => tap(new class($params['host']) extends LightOpenID {
+            public function discover($url)
+            {
+                Assert::assertTrue($this->verify_peer);
+                Assert::assertSame(ini_get('openssl.cafile') ?: null, $this->cainfo);
+                $this->version = 2;
+
+                return $this->server = 'https://steamcommunity.com/openid/login';
+            }
+
+            protected function request($url, $method = 'GET', $params = [], $update_claimed_id = false)
+            {
+                Assert::assertTrue($this->verify_peer);
+
+                return 'is_valid:true';
+            }
+        }, fn ($openid) => $openid->data = request()->query()));
+    }
+
+    /** The address that Steam is asked to return to */
+    private function startSteamLogin(): string
+    {
+        parse_str(parse_url($this->get('/auth/steam')->assertRedirect()->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        return $query['openid_return_to'];
+    }
+
+    private function steamCallback(string $returnTo, string $steamId): TestResponse
+    {
+        $id = "https://steamcommunity.com/openid/id/{$steamId}";
+
+        return $this->get($returnTo . (str_contains($returnTo, '?') ? '&' : '?') . http_build_query([
+            'openid.ns' => 'http://specs.openid.net/auth/2.0', 'openid.mode' => 'id_res', 'openid.return_to' => $returnTo,
+            'openid.claimed_id' => $id, 'openid.identity' => $id, 'openid.assoc_handle' => '1', 'openid.signed' => 'claimed_id', 'openid.sig' => 'x',
+        ]));
+    }
+
+    private function steamSignUp(string $steamId, $profile): User
+    {
+        $this->newSession();
+        Http::fake(['api.steampowered.com/*' => $profile]);
+        $this->fakeSteam();
+        $this->steamCallback($this->startSteamLogin(), $steamId)->assertRedirect(route('user.dashboard'));
+
+        return tap(User::where('steam_id', $steamId)->sole(), fn ($user) => $this->assertAuthenticatedAs($user));
+    }
+
+    public function test_steam_sign_up_creates_an_account_without_a_known_password(): void
+    {
+        $profile = fn ($name) => Http::response(['response' => ['players' => [['personaname' => $name]]]]);
+        $this->user()->update(['username' => 'Taken']);
+        $token = session()->token();
+
+        $user = $this->steamSignUp('76500000000000001', $profile('<Gaben>/1\\'));
+        $this->assertSame('Gaben1', $user->username);
+        $this->assertFalse(Hash::check('steam-auth', $user->password));
+        $this->assertNotSame($token, session()->token());
+        $this->get('/user/profile')->assertOk();
+
+        $this->fakeServers();
+        $this->assertSame('taken_76500000000000002', $this->steamSignUp('76500000000000002', $profile('taken'))->username);
+
+        $this->fakeServers();
+        $down = fn () => throw new ConnectionException('cURL error 60: SSL certificate problem');
+        $this->assertSame('76500000000000003', $this->steamSignUp('76500000000000003', $down)->username);
+    }
+
+    public function test_steam_login_only_finishes_in_the_browser_that_started_it(): void
+    {
+        $this->fakeSteam();
+        $attacker = '76500000000000009';
+        $prepared = $this->startSteamLogin();
+        $this->newSession();
+        $victim = $this->user();
+        $this->actingAs($victim);
+        $callback = route('steam.callback');
+
+        foreach ([$prepared, $callback, "{$callback}?state=", "{$callback}?state[]=x"] as $returnTo) {
+            $this->steamCallback($returnTo, $attacker)->assertRedirect('/')->assertSessionHas('error', 'Steam login failed.');
+        }
+        $this->startSteamLogin(); // also not while the victim's own login is open
+        $this->steamCallback($prepared, $attacker)->assertRedirect('/');
+        $this->assertSame($victim->steam_id, $victim->fresh()->steam_id);
+
+        $own = $this->startSteamLogin();
+        $this->steamCallback($own, '76500000000000008')->assertRedirect(route('user.dashboard'));
+        $this->assertSame('76500000000000008', $victim->fresh()->steam_id);
+        $this->steamCallback($own, '76500000000000008')->assertRedirect('/'); // works once
+    }
+}
