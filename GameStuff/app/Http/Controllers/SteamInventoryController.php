@@ -215,9 +215,8 @@ public function show(Request $request)
         }
 
         $games = [
-            730 => 'Counter-Strike: Global Offensive',
+            730 => 'Counter-Strike 2',
             570 => 'Dota 2',
-            7300 => 'Counter-Strike 2',
         ];
 
         return view('user.view-item', [

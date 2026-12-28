@@ -137,9 +137,8 @@ class AuctionItemController extends Controller
         }
 
         $games = [
-            730  => 'Counter-Strike: Global Offensive',
-            570  => 'Dota 2',
-            7300 => 'Counter-Strike 2',
+            730 => 'Counter-Strike 2',
+            570 => 'Dota 2',
         ];
 
         // Fetch bids with bidder info
@@ -165,9 +164,8 @@ class AuctionItemController extends Controller
         // No redirect for ended auctions
 
         $games = [
-            730  => 'Counter-Strike: Global Offensive',
-            570  => 'Dota 2',
-            7300 => 'Counter-Strike 2',
+            730 => 'Counter-Strike 2',
+            570 => 'Dota 2',
         ];
 
         $bids = $item->bids()->with('user')->orderBy('created_at', 'asc')->get();
@@ -191,9 +189,8 @@ class AuctionItemController extends Controller
         // No redirect for ended auctions
 
         $games = [
-            730  => 'Counter-Strike: Global Offensive',
-            570  => 'Dota 2',
-            7300 => 'Counter-Strike 2',
+            730 => 'Counter-Strike 2',
+            570 => 'Dota 2',
         ];
 
         // Fetch bids with bidder info
