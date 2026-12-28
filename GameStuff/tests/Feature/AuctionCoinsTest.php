@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 
 class AuctionCoinsTest extends CoinTestCase
@@ -207,6 +208,69 @@ class AuctionCoinsTest extends CoinTestCase
         $scheduled = collect(app(Schedule::class)->events())
             ->filter(fn ($event) => str_ends_with($event->command, ' app:close-expired-auctions'));
         $this->assertCount(1, $scheduled);
+    }
+
+    private function runScheduledUnlock(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->sole(fn ($event) => str_contains($event->command, 'unlock-tradable'));
+
+        // Run the name the scheduler uses, so a mismatch with the command fails here
+        $this->artisan(Str::afterLast($event->command, ' '))->assertSuccessful();
+    }
+
+    public function test_scheduled_unlock_opens_only_items_whose_trade_lock_expired(): void
+    {
+        [$seller, $a] = [$this->user(), $this->user(100)];
+        $locked = ['listing_status' => 0, 'processing' => 0, 'trade_locked_until' => now()->subMinute()];
+        $unlocked = $this->auction($seller, $locked);
+        $closed = [
+            'still locked' => $this->auction($seller, ['trade_locked_until' => now()->addHour()] + $locked),
+            'processing'   => $this->auction($seller, ['processing' => 1] + $locked),
+            'returning'    => $this->auction($seller, ['bot_status' => 'trading'] + $locked),
+            'ended'        => $this->auction($seller, ['end_time' => now()->subMinute()] + $locked),
+        ];
+
+        $this->runScheduledUnlock();
+
+        $this->bid($a, $unlocked, 20)->assertOk();
+        foreach ($closed as $case => $item) {
+            $this->assertEquals(0, $item->fresh()->listing_status, $case);
+        }
+    }
+
+    public function test_scheduled_unlock_never_reopens_an_auction_ended_early(): void
+    {
+        $item = $this->auction($this->user(), ['processing' => 0, 'trade_locked_until' => now()->subMinute()]);
+        $item->closeAuction();
+
+        $this->runScheduledUnlock();
+
+        $this->assertEquals(0, $item->fresh()->listing_status);
+    }
+
+    public function test_closing_an_expired_auction_keeps_its_end_time(): void
+    {
+        $item = $this->auction($this->user(), ['end_time' => now()->subHour()]);
+        $endTime = $item->end_time;
+
+        $item->closeAuction();
+
+        $this->assertEquals($endTime, $item->fresh()->end_time);
+    }
+
+    public function test_deposit_stores_the_trade_lock_as_the_same_moment(): void
+    {
+        $this->freezeSecond();
+        $sent = now()->addDays(3)->timestamp;
+
+        foreach ([[$sent, $sent], [null, now()->addDays(7)->timestamp]] as [$lock, $expected]) {
+            $item = $this->auction($this->user(), ['bot_status' => 'pending', 'listing_status' => 0]);
+            $this->botPost('/api/auction-bot/update-status-auction', [
+                'id' => $item->id, 'type' => 'deposit', 'trade_locked_until' => $lock,
+            ])->assertOk();
+            $this->assertSame($expected, $item->fresh()->trade_locked_until->timestamp);
+        }
     }
 
     public function test_cancelled_trade_keeps_the_reservation_and_can_be_claimed_again(): void
