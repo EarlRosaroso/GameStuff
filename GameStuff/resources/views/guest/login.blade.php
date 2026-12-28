@@ -655,6 +655,10 @@
                 </button>
             </form>
 
+            <a href="{{ route('steam.login') }}" class="back-home-btn" style="text-decoration: none; margin-top: 15px;">
+                <i class="fab fa-steam" aria-hidden="true"></i> Sign in with Steam
+            </a>
+
             <div class="account-options">
                 <p>Don't have an account?</p>
                 <a href="{{ route('register') }}" style="text-decoration: none;">
