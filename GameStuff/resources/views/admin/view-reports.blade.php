@@ -1072,7 +1072,7 @@
                                 <td>
                                     <a href="#" 
                                     class="description-link" 
-                                    data-description="{{ htmlspecialchars($report->description, ENT_QUOTES) }}" 
+                                    data-description="{{ $report->description }}"
                                     data-report-id="{{ $report->id }}">
                                         <i class="fas fa-eye"></i> View
                                     </a>
@@ -1180,7 +1180,7 @@
                                 <span class="mobile-card-value">
                                     <a href="#" 
                                     class="description-link" 
-                                    data-description="{{ htmlspecialchars($report->description, ENT_QUOTES) }}" 
+                                    data-description="{{ $report->description }}"
                                     data-report-id="{{ $report->id }}">
                                         <i class="fas fa-eye"></i> View
                                     </a>
@@ -1398,6 +1398,7 @@
         </div>
     </div>
 
+<script src="{{ asset('js/escape-html.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // --- Table filtering and search functionality ---
@@ -1514,9 +1515,9 @@ document.addEventListener('DOMContentLoaded', function () {
             
             respondModalUserInfo.innerHTML = `
                 <p><strong>Report ID:</strong> #${report.id}</p>
-                <p><strong>Type:</strong> ${report.type.replace('_', ' ')}</p>
-                <p><strong>Submitter:</strong> ${report.user?.username || 'N/A'} (${report.user?.id || 'N/A'})</p>
-                <p><strong>Reported User:</strong> ${isUserReport && report.reportedUser ? report.reportedUser.username : 'N/A'} (${isUserReport && report.reported_user_id ? report.reported_user_id : 'N/A'})</p>
+                <p><strong>Type:</strong> ${escapeHtml(report.type.replace('_', ' '))}</p>
+                <p><strong>Submitter:</strong> ${escapeHtml(report.user?.username || 'N/A')} (${report.user?.id || 'N/A'})</p>
+                <p><strong>Reported User:</strong> ${escapeHtml(isUserReport && report.reportedUser ? report.reportedUser.username : 'N/A')} (${isUserReport && report.reported_user_id ? report.reported_user_id : 'N/A'})</p>
                 <p><strong>Date:</strong> ${new Date(report.created_at).toLocaleDateString()}</p>
             `;
             
@@ -1585,9 +1586,9 @@ document.addEventListener('DOMContentLoaded', function () {
             
             closeModalUserInfo.innerHTML = `
                 <p><strong>Report ID:</strong> #${report.id}</p>
-                <p><strong>Type:</strong> ${report.type.replace('_', ' ')}</p>
-                <p><strong>Submitter:</strong> ${report.user?.username || 'N/A'} (${report.user?.id || 'N/A'})</p>
-                <p><strong>Reported User:</strong> ${isUserReport && report.reportedUser ? report.reportedUser.username : 'N/A'} (${isUserReport && report.reported_user_id ? report.reported_user_id : 'N/A'})</p>
+                <p><strong>Type:</strong> ${escapeHtml(report.type.replace('_', ' '))}</p>
+                <p><strong>Submitter:</strong> ${escapeHtml(report.user?.username || 'N/A')} (${report.user?.id || 'N/A'})</p>
+                <p><strong>Reported User:</strong> ${escapeHtml(isUserReport && report.reportedUser ? report.reportedUser.username : 'N/A')} (${isUserReport && report.reported_user_id ? report.reported_user_id : 'N/A'})</p>
                 <p><strong>Date:</strong> ${new Date(report.created_at).toLocaleDateString()}</p>
             `;
             

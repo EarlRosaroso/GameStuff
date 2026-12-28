@@ -1307,7 +1307,7 @@
                                     parts.splice(nameIndex + 1, 0, rarity);
                                 }
 
-                                $('#results').append('<div class="result-item">' + parts.join(' ') + '</div>');
+                                $('#results').append('<div class="result-item">' + escapeHtml(parts.join(' ')) + '</div>');
                             });
 
                             const activeSection = $('.listing-section.active');
@@ -1581,9 +1581,9 @@
             
             // Show some mock results for demonstration
             searchResults.innerHTML = `
-                <div class="result-item">Searching for "${query}"...</div>
-                <div class="result-item">"${query}" in Counter-Strike 2</div>
-                <div class="result-item">"${query}" in DOTA 2</div>
+                <div class="result-item">Searching for "${escapeHtml(query)}"...</div>
+                <div class="result-item">"${escapeHtml(query)}" in Counter-Strike 2</div>
+                <div class="result-item">"${escapeHtml(query)}" in DOTA 2</div>
             `;
             searchResults.style.display = 'block';
             

@@ -180,13 +180,13 @@ class TopUpTest extends CoinTestCase
         $this->assertCoins($user, 100, 0);
     }
 
-    public function test_only_the_webhook_is_added_to_the_csrf_exceptions(): void
+    public function test_only_the_webhook_is_a_csrf_exception(): void
     {
         // CSRF is skipped while testing, so check the list itself
         $except = (new \ReflectionProperty(VerifyCsrfToken::class, 'except'))
             ->getValue($this->app->make(VerifyCsrfToken::class));
 
-        $this->assertContains(ltrim(route('topup.webhook', [], false), '/'), $except);
+        $this->assertSame([ltrim(route('topup.webhook', [], false), '/')], $except);
         $this->assertNotContains('auth', app('router')->getRoutes()->getByName('topup.webhook')->gatherMiddleware());
     }
 }

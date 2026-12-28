@@ -1781,8 +1781,8 @@
             if (cancelBtn && editForm) {
                 cancelBtn.addEventListener('click', function() {
                     // Store original values before resetting
-                    const originalBio = '{{ old('bio', $profile->bio ?? '') }}';
-                    const originalLocation = '{{ old('location', $profile->location ?? '') }}';
+                    const originalBio = @js(old('bio', $profile->bio ?? ''));
+                    const originalLocation = @js(old('location', $profile->location ?? ''));
                     
                     // Reset form to original values
                     document.getElementById('bio').value = originalBio;

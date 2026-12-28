@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Mail\TwoFactorVerificationCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use App\Models\User;
+use App\Services\OneTimeCode;
+use Illuminate\Support\Str;
 
 class RegisterController extends Controller
 {
@@ -23,9 +24,11 @@ class RegisterController extends Controller
     public function register(Request $request)
     {
         $validated = $request->validate([
-            'username' => ['required', 'string', 'max:255', 'unique:users'],
+            'username' => ['required', 'string', 'max:255', 'not_regex:/[<>\/\\\\]/', 'unique:users'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'username.not_regex' => 'The username may not contain < > / or \\.',
         ]);
 
         // store pending registration (do NOT create user yet)
@@ -39,8 +42,10 @@ class RegisterController extends Controller
         ]);
 
         // generate & store verification code (6 digits)
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        session(['register_email_code' => $code, 'register_code_sent_at' => now()]);
+        $code = OneTimeCode::issue($this->account());
+        if (!$code) {
+            return back()->withErrors(['email' => OneTimeCode::THROTTLED])->with('error', OneTimeCode::THROTTLED);
+        }
 
         // send code via plain-text email to Gmail
         try {
@@ -49,7 +54,7 @@ class RegisterController extends Controller
                         ->subject('GameStuff Account Verification Code');
             });
         } catch (\Exception $e) {
-            session()->forget(['pending_user', 'register_email_code', 'register_code_sent_at']);
+            session()->forget('pending_user');
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
         }
 
@@ -80,8 +85,10 @@ class RegisterController extends Controller
         $pending = session('pending_user');
 
         // generate new 6-digit code
-        $code = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        session(['register_email_code' => $code, 'register_code_sent_at' => now()]);
+        $code = OneTimeCode::issue($this->account());
+        if (!$code) {
+            return back()->withErrors(['email' => OneTimeCode::THROTTLED])->with('error', OneTimeCode::THROTTLED);
+        }
 
         try {
             // send code directly via Gmail
@@ -105,10 +112,8 @@ class RegisterController extends Controller
 
         $request->validate(['code' => 'required|string|size:6']);
 
-        $expected = session('register_email_code');
-
-        if (!$expected || hash_equals((string)$expected, (string)$request->code) === false) {
-            return back()->withErrors(['code' => 'Invalid verification code.']);
+        if (!OneTimeCode::check($this->account(), $request->code)) {
+            return back()->withErrors(['code' => OneTimeCode::FAILED]);
         }
 
         // create user now
@@ -132,11 +137,17 @@ class RegisterController extends Controller
         ]);
 
         // clear pending session
-        session()->forget(['pending_user', 'register_email_code', 'register_code_sent_at']);
+        session()->forget('pending_user');
 
         // log user in
         auth()->login($user);
+        $request->session()->regenerate();
 
         return redirect()->route('user.dashboard')->with('success', 'Account created and verified!');
+    }
+
+    private function account(): string
+    {
+        return 'register:' . Str::lower(session('pending_user.email'));
     }
 }

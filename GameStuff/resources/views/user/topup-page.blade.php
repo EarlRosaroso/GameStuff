@@ -1666,6 +1666,7 @@
     </div>
     
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="{{ asset('js/escape-html.js') }}"></script>
     <script>
         // ===== NOTIFICATION FUNCTIONS =====
         const bladeUser = @json(auth()->user());
@@ -1750,16 +1751,17 @@
                     notificationItem.className = 'notification-item unread';
                     let content = '';
 
-                    // Helper to safely get values with fallbacks
-                    const getValue = (key, fallback = 'Unknown') => n[key] ?? fallback;
+                    // Values come from users: these two return them ready for HTML and for URLs
+                    const getValue = (key, fallback = 'Unknown') => escapeHtml(n[key] ?? fallback);
+                    const getId = (key) => n[key] == null ? '#' : encodeURIComponent(n[key]);
 
                     if (n.type === 'message') {
                         const username = getValue('from_username');
                         const message = getValue('message');
-                        const link = getValue('link', '#');
+                        const link = `/user/${getId('from_user_id')}/message`;
 
                         content = `
-                            <a href="${link}" class="notif-link" data-user="${n.from_user_id}" data-type="message" style="text-decoration: none; color: inherit; display: block;">
+                            <a href="${link}" class="notif-link" data-user="${getId('from_user_id')}" data-type="message" style="text-decoration: none; color: inherit; display: block;">
                                 <div class="notification-type message">MESSAGE • NEW</div>
                                 <div class="notification-content">
                                     ${username}: "${message}"
@@ -1771,7 +1773,7 @@
                         const itemName = getValue('item_name');
                         const buyerUsername = getValue('buyer_username');
                         const price = getValue('price', 0);
-                        const message = getValue('message', `Your item "${itemName}" has been purchased by ${buyerUsername} for ${price} GSCoins.`);
+                        const message = n.message == null ? `Your item "${itemName}" has been purchased by ${buyerUsername} for ${price} GSCoins.` : getValue('message');
 
                         content = `
                             <a href="/market-history" class="notif-link" data-type="purchase" style="text-decoration: none; color: inherit; display: block;">
@@ -1786,10 +1788,10 @@
                         const bidder = getValue('bidder', 'Someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const appid = getValue('appid', '#');
-                        const classid = getValue('classid', '#');
-                        const instanceid = getValue('instanceid', '#');
-                        const assetid = getValue('steam_asset_id', '#');
+                        const appid = getId('appid');
+                        const classid = getId('classid');
+                        const instanceid = getId('instanceid');
+                        const assetid = getId('steam_asset_id');
 
                         content = `
                             <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_bid" style="text-decoration: none; color: inherit; display: block;">
@@ -1805,10 +1807,10 @@
                         const newBidder = getValue('new_bidder', 'Someone');
                         const newAmount = getValue('new_amount', 0);
                         const prevAmount = getValue('prev_amount', 0);
-                        const appid = getValue('appid', '#');
-                        const classid = getValue('classid', '#');
-                        const instanceid = getValue('instanceid', '#');
-                        const assetid = getValue('steam_asset_id', '#');
+                        const appid = getId('appid');
+                        const classid = getId('classid');
+                        const instanceid = getId('instanceid');
+                        const assetid = getId('steam_asset_id');
 
                         content = `
                             <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_outbid" style="text-decoration: none; color: inherit; display: block;">
@@ -1823,7 +1825,7 @@
                         const winner = getValue('winner', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const itemId = getValue('item_id', '#');
+                        const itemId = getId('item_id');
 
                         content = `
                             <a href="/auction/${itemId}" class="notif-link" data-type="auction_closed" style="text-decoration: none; color: inherit; display: block;">
@@ -1838,7 +1840,7 @@
                         const seller = getValue('seller', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const itemId = getValue('item_id', '#');
+                        const itemId = getId('item_id');
 
                         content = `
                             <a href="/auction/${itemId}/receive" class="notif-link" data-type="auction_won" style="text-decoration: none; color: inherit; display: block;">
@@ -1853,7 +1855,7 @@
                         const winner = getValue('winner', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const itemId = getValue('item_id', '#');
+                        const itemId = getId('item_id');
 
                         content = `
                             <a href="/auction/${itemId}" class="notif-link" data-type="auction_lost" style="text-decoration: none; color: inherit; display: block;">
@@ -1868,7 +1870,7 @@
                         const winner = getValue('winner', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const itemId = getValue('item_id', '#');
+                        const itemId = getId('item_id');
 
                         content = `
                             <a href="/auction/${itemId}" class="notif-link" data-type="auction_end" style="text-decoration: none; color: inherit; display: block;">
@@ -1883,7 +1885,7 @@
                         const winner = getValue('winner', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const itemId = getValue('item_id', '#');
+                        const itemId = getId('item_id');
 
                         content = `
                             <a href="/auction/${itemId}" class="notif-link" data-type="auction_end_seller" style="text-decoration: none; color: inherit; display: block;">
@@ -1898,10 +1900,10 @@
                         const buyer = getValue('winner', 'someone');
                         const amount = getValue('amount', 0);
                         const item = getValue('item', 'an item');
-                        const message = getValue('message', `Your auction item "${item}" was purchased by ${buyer} for ${amount} GSCoins.`);
+                        const message = n.message == null ? `Your auction item "${item}" was purchased by ${buyer} for ${amount} GSCoins.` : getValue('message');
 
                         content = `
-                            <a href="/auction/${n.item_id ?? '#'}" class="notif-link" data-type="auction_purchase" style="text-decoration: none; color: inherit; display: block;">
+                            <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_purchase" style="text-decoration: none; color: inherit; display: block;">
                                 <div class="notification-type auction_purchase">AUCTION PURCHASED • NEW</div>
                                 <div class="notification-content">
                                     ${message}

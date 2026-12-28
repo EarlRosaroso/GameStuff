@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Auction;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Http;
+use App\Services\ChatServer;
 use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use App\Models\AuctionItem;
@@ -140,7 +140,7 @@ class AuctionBidController extends Controller
                             'is_read' => false,
                         ]);
 
-                        Http::post('http://localhost:3000/emit-auction', [
+                        ChatServer::emit('emit-auction', [
                             'userId' => $prevUser->id,
                             'type'   => $notif->type,
                             'payload'=> json_decode($notif->data, true),
@@ -199,7 +199,7 @@ class AuctionBidController extends Controller
                     'is_read' => false,
                 ]);
 
-                Http::post('http://localhost:3000/emit-auction', [
+                ChatServer::emit('emit-auction', [
                     'userId' => $item->user_id,
                     'type'   => $notif->type,
                     'payload'=> json_decode($notif->data, true),
@@ -225,7 +225,7 @@ class AuctionBidController extends Controller
                         'is_read' => false,
                     ]);
 
-                    Http::post('http://localhost:3000/emit-auction', [
+                    ChatServer::emit('emit-auction', [
                         'userId' => $winner->id,
                         'type'   => $winNotif->type,
                         'payload'=> json_decode($winNotif->data, true),
@@ -245,7 +245,7 @@ class AuctionBidController extends Controller
                         'is_read' => false,
                     ]);
 
-                    Http::post('http://localhost:3000/emit-auction', [
+                    ChatServer::emit('emit-auction', [
                         'userId' => $item->user_id,
                         'type'   => $sellerNotif->type,
                         'payload'=> json_decode($sellerNotif->data, true),
@@ -271,7 +271,7 @@ class AuctionBidController extends Controller
                             'is_read' => false,
                         ]);
 
-                        Http::post('http://localhost:3000/emit-auction', [
+                        ChatServer::emit('emit-auction', [
                             'userId' => $loserId,
                             'type'   => $loseNotif->type,
                             'payload'=> json_decode($loseNotif->data, true),
@@ -279,10 +279,7 @@ class AuctionBidController extends Controller
                     }
 
                     // 🔔 Emit reload event to all users in auction room
-                    // Delay 0.5–1 second
-                    usleep(500_000); // 500,000 microseconds = 0.5s
-
-                    Http::post('http://localhost:3000/emit-auction-finished', [
+                    ChatServer::emit('emit-auction-finished', [
                         'auctionId' => $item->id,
                     ]);
 
@@ -305,7 +302,7 @@ class AuctionBidController extends Controller
                             'is_read' => false,
                         ]);
 
-                        Http::post('http://localhost:3000/emit-auction', [
+                        ChatServer::emit('emit-auction', [
                             'userId' => $pid,
                             'type'   => $endNotif->type,
                             'payload'=> json_decode($endNotif->data, true),
@@ -323,6 +320,13 @@ class AuctionBidController extends Controller
             });
 
             \Log::info('=== BID SUCCESSFUL ===', $result);
+
+            ChatServer::emit('emit-bid', [
+                'auctionId'  => (int) $itemId,
+                'newBid'     => $result['amount'],
+                'bidderName' => $result['username'],
+                'time'       => now()->toISOString(),
+            ]);
 
             $user->refresh();
 

@@ -66,7 +66,8 @@ class ProfileController extends Controller
                 
                 // Store new image with unique name
                 $file = $request->file('profile_picture');
-                $filename = 'profile-' . $user->id . '-' . time() . '.' . $file->getClientOriginalExtension();
+                // From the content: a real image named x.html would be served as a web page
+                $filename = 'profile-' . $user->id . '-' . time() . '.' . $file->extension();
                 $path = $file->storeAs('profile-pictures', $filename, 'public');
                 
                 // Optional: Optimize image

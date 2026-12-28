@@ -15,7 +15,7 @@ class AuctionCoinsTest extends CoinTestCase
 {
     private function botReports(AuctionItem $item, ?string $status = null)
     {
-        return $this->postJson('/api/auction-bot/update-status-auction', [
+        return $this->botPost('/api/auction-bot/update-status-auction', [
             'id' => $item->id, 'type' => 'buy', 'status_override' => $status,
         ]);
     }
@@ -159,7 +159,7 @@ class AuctionCoinsTest extends CoinTestCase
         $this->assertCoins($b, 70, 30);
     }
 
-    public function test_both_end_auction_routes_close_the_auction(): void
+    public function test_only_admins_can_end_an_auction_on_both_routes(): void
     {
         [$seller, $a] = [$this->user(), $this->user(100)];
         $web = $this->auction($seller);
@@ -167,10 +167,19 @@ class AuctionCoinsTest extends CoinTestCase
         $this->bid($a, $web, 20)->assertOk();
         $this->bid($a, $api, 30)->assertOk();
 
-        $this->actingAs($seller)->postJson("/auction/{$web->id}/end")->assertOk()
+        foreach ([$seller, $a] as $user) {
+            $this->actingAs($user)->postJson("/auction/{$web->id}/end")->assertForbidden();
+            Sanctum::actingAs($user);
+            $this->postJson("/api/auction/{$api->id}/end")->assertForbidden();
+        }
+        $this->assertEquals(1, $web->fresh()->listing_status);
+        $this->assertEquals(1, $api->fresh()->listing_status);
+
+        $admin = $this->admin();
+        $this->actingAs($admin, 'web')->postJson("/auction/{$web->id}/end")->assertOk()
             ->assertJsonStructure(['success', 'message', 'winner_message', 'auction' => ['id', 'user', 'highest_bidder']])
             ->assertJsonPath('winner_message', "Congratulations to <strong>{$a->username}</strong> who won this item with a bid of 20 GSCoins!");
-        Sanctum::actingAs($seller);
+        Sanctum::actingAs($admin);
         $this->postJson("/api/auction/{$api->id}/end")->assertOk()->assertExactJson(['success' => true]);
 
         foreach ([$web, $api] as $item) {
