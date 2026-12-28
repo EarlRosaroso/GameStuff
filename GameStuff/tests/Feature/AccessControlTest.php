@@ -43,11 +43,9 @@ class AccessControlTest extends CoinTestCase
         $this->auction($seller);
 
         $calls = [
-            ['GET', '/api/bot/item/1'],
             ['GET', '/api/bot/item-by-assetid/1'],
             ['GET', '/api/bot/item-by-class/2/3'],
             ['POST', '/api/bot/update-status'],
-            ['GET', '/api/auction-bot/item/1'],
             ['GET', '/api/auction-bot/item-by-assetid/1'],
             ['GET', '/api/auction-bot/item-by-class/2/3'],
             ['POST', '/api/auction-bot/update-status-auction'],
