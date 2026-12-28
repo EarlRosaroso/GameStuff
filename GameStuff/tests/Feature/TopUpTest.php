@@ -180,6 +180,24 @@ class TopUpTest extends CoinTestCase
         $this->assertCoins($user, 100, 0);
     }
 
+    public function test_return_page_credits_nothing_unless_the_payment_succeeded(): void
+    {
+        $user = $this->user(5);
+        $topUp = $this->pendingTopUp($user);
+
+        foreach (['processing', 'awaiting_payment_method'] as $status) {
+            $this->fakePayMongo(['attributes' => ['status' => $status]]);
+
+            $response = $this->actingAs($user)->get("/topup/payment-success/{$topUp->id}");
+
+            $status === 'processing'
+                ? $response->assertOk()->assertViewIs('user.payment-pending')
+                : $response->assertRedirect(route('topup.payment-failed'));
+            $this->assertCoins($user, 5, 0);
+            $this->assertTrue($topUp->fresh()->isPending());
+        }
+    }
+
     public function test_only_the_webhook_is_a_csrf_exception(): void
     {
         // CSRF is skipped while testing, so check the list itself
