@@ -16,7 +16,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('app:close-expired-auctions')->hourly();
 
         // Unlock tradable auction items every hour
-        $schedule->command('items:unlock-tradable')->hourly();
+        $schedule->command('auction:unlock-tradable')->hourly();
 
         // Cancel incomplete listings every 5 minutes
         $schedule->command('items:close-incomplete')->everyFiveMinutes()->withoutOverlapping();

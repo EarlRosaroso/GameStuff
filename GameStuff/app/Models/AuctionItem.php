@@ -131,6 +131,7 @@ class AuctionItem extends Model
 
             $item->listing_status = 0;
             $item->processing = $winner ? 1 : 0; // without a winner the seller can relist or return it
+            $item->end_time = min($item->end_time, now()); // closed early: the unlock job must see it has ended
             $item->save();
 
             // Buyouts already created their transaction in placeBid
