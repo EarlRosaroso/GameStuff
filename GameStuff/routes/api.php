@@ -34,7 +34,6 @@ Route::get('/steam/trade-status/db/{id}', [MarketBotController::class, 'tradeSta
 
 Route::middleware('internal')->group(function () {
     Route::post('/bot/update-status', [MarketBotController::class, 'updateStatus']);
-    Route::get('/bot/item/{id}', [MarketBotController::class, 'getItemByDbId']);
     Route::get('/bot/item-by-assetid/{assetid}', [MarketBotController::class, 'getItemByAssetId']);
     Route::get('/bot/item-by-class/{classid}/{instanceid}', [MarketBotController::class, 'getItemByClassInstance']);
 });
@@ -49,7 +48,6 @@ Route::get('/auction-bot/trade-status/db/{id}', [AuctionBotController::class, 'a
 
 Route::middleware('internal')->group(function () {
     Route::post('/auction-bot/update-status-auction', [AuctionBotController::class, 'updateStatusAuction']);
-    Route::get('/auction-bot/item/{id}', [AuctionBotController::class, 'getAuctionItemByDbId']);
     Route::get('/auction-bot/item-by-assetid/{assetid}', [AuctionBotController::class, 'getAuctionItemByAssetId']);
     Route::get('/auction-bot/item-by-class/{classid}/{instanceid}', [AuctionBotController::class, 'getAuctionItemByClassInstance']);
 });
@@ -61,9 +59,8 @@ Route::middleware('internal')->group(function () {
 */
 Route::middleware('auth:sanctum')->group(function () {
 
-    // Leaderboard & bid history
+    // Leaderboard
     Route::get('/auction/{id}/leaderboard', [AuctionBidController::class, 'leaderboard']);
-    Route::get('/auction/{id}/bid-history', [AuctionBidController::class, 'bidHistory']);
 
     // End auction
     Route::post('/auction/{id}/end', [AuctionBidController::class, 'endAuction'])->middleware('is_admin');

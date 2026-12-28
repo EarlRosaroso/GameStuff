@@ -10,7 +10,7 @@ use App\Http\Controllers\{
     MessageApiController, NotificationController, UserListingController, 
     GuestDashboardController, UserListingHistoryController, TwoFactorController, 
     ReportController, Auction\AuctionItemController, Auction\AuctionBidController, 
-    MarketController, SteamSearchController, Auction\AuctionReturnController, 
+    MarketController, Auction\AuctionReturnController,
     Auction\AuctionAcceptController, Admin\AccountManagementController,
     Admin\BotInventoryController, Auth\ForgotPasswordController, Admin\BotItemManagementController,
     Admin\SystemAnnouncementsController, TopUpController, Admin\UserTransactionsController,
@@ -73,10 +73,6 @@ Route::get('/auth/steam/callback', [SteamLoginController::class, 'handleSteamCal
 // Steam Item / Auction Item Views
 Route::get('item/{appid}/{classid}/{instanceid}/{assetid}', [SteamInventoryController::class, 'showItem'])->name('user.view-item');
 Route::get('/auction-item/{appid}/{classid}/{instanceid}/{assetid}', [AuctionItemController::class, 'showAuctionItem'])->name('user.view-auction-item');
-
-// Search Listings
-Route::get('/search-ai', [SteamSearchController::class, 'searchAI']);
-Route::get('/search-db', [SteamSearchController::class, 'searchDB']);
 
 // Place Bid
 Route::post('/auction/{id}/bid', [AuctionBidController::class, 'placeBid'])
