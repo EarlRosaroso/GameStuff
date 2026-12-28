@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -40,7 +42,20 @@ class OneTimeCode
      */
     public static function check(string $account, string $guess): bool
     {
-        return self::locked($account, function () use ($account, $guess) {
+        return self::attempt($account, fn ($stored) => $stored && hash_equals($stored['code'], $guess));
+    }
+
+    /**
+     * Check a recovery code instead of the emailed code. Both share the same guesses, and a correct one ends both.
+     */
+    public static function checkRecovery(string $account, int $userId, #[\SensitiveParameter] string $guess): bool
+    {
+        return self::attempt($account, fn () => self::useRecoveryCode($userId, $guess));
+    }
+
+    private static function attempt(string $account, callable $matches): bool
+    {
+        return self::locked($account, function () use ($account, $matches) {
             $stored = Cache::get("code:{$account}");
             $guesses = RateLimiter::hit("code-guess:{$account}", self::WINDOW);
 
@@ -49,7 +64,7 @@ class OneTimeCode
                 $guesses = max($guesses, RateLimiter::hit("code-guess:{$account}:{$stored['id']}", self::LIFETIME));
             }
 
-            if (!$stored || $guesses > self::TRIES || !hash_equals($stored['code'], $guess)) {
+            if ($guesses > self::TRIES || !$matches($stored)) {
                 return false;
             }
 
@@ -58,6 +73,18 @@ class OneTimeCode
             RateLimiter::clear("code-sent:{$account}");
 
             return true;
+        });
+    }
+
+    private static function useRecoveryCode(int $userId, #[\SensitiveParameter] string $guess): bool
+    {
+        // The row lock also keeps out changes to the list from the profile page
+        return DB::transaction(function () use ($userId, $guess) {
+            $user = User::lockForUpdate()->find($userId);
+            $codes = $user?->two_factor_enabled ? (array) $user->two_factor_recovery_codes : [];
+            $used = array_filter($codes, fn ($code) => hash_equals($code, $guess));
+
+            return $used && $user->update(['two_factor_recovery_codes' => array_values(array_diff($codes, $used))]);
         });
     }
 

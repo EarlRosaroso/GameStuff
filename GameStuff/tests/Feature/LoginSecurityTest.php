@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -30,6 +31,20 @@ class LoginSecurityTest extends CoinTestCase
     private function user2fa(): User
     {
         return tap($this->user())->update(['two_factor_enabled' => true, 'two_factor_email' => 'second@example.com']);
+    }
+
+    /** A user with recovery codes who has entered the password */
+    private function startRecovery(array $codes = ['Aaaaaaaaaa-1111111111', 'Bbbbbbbbbb-2222222222']): User
+    {
+        $user = tap($this->user2fa())->update(['two_factor_recovery_codes' => $codes]);
+        $this->login($user)->assertRedirect(route('2fa.verify'));
+
+        return $user;
+    }
+
+    private function recover($code): TestResponse
+    {
+        return $this->from('/2fa/verify')->post('/2fa/verify', ['recovery_code' => $code]);
     }
 
     private function login(User $user, string $password = 'password', array $extra = []): TestResponse
@@ -279,6 +294,185 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertCodeNotLogged($match[0]);
     }
 
+    public function test_enabling_and_regenerating_save_the_recovery_codes(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user)->post('/user/two-factor/send-code', ['email' => 'second@example.com']);
+        $this->post('/user/two-factor/enable', ['code' => $this->code()])->assertSessionHas('recovery_codes');
+        $first = session('recovery_codes');
+        $this->assertCount(8, $first);
+        $this->assertSame($first, $user->fresh()->two_factor_recovery_codes);
+
+        $this->actingAs($user->fresh())->post('/user/two-factor/recovery-codes')->assertSessionHas('recovery_codes');
+        $second = session('recovery_codes');
+        $this->assertCount(8, $second);
+        $this->assertSame([], array_intersect($first, $second));
+        $this->assertSame($second, $user->fresh()->two_factor_recovery_codes);
+
+        $this->actingAs($user->fresh())->get('/user/profile')->assertOk()->assertSee($second);
+        foreach ([...$first, ...$second] as $code) {
+            $this->assertCodeNotLogged($code);
+        }
+
+        // The stored format: encrypted JSON
+        $stored = DB::table('users')->where('id', $user->id);
+        $this->assertSame($second, json_decode(decrypt($stored->value('two_factor_recovery_codes')), true));
+        $stored->update(['two_factor_recovery_codes' => encrypt(json_encode(['old-code']))]);
+        $this->assertSame(['old-code'], $user->fresh()->two_factor_recovery_codes);
+    }
+
+    public function test_a_recovery_code_signs_in_once(): void
+    {
+        $user = $this->startRecovery();
+        [$token, $emailed] = [session()->token(), $this->code()];
+
+        $this->post('/2fa/verify', ['recovery_code' => ' Aaaaaaaaaa-1111111111 ', 'remember_device' => '1'])
+            ->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotSame($token, session()->token());
+        $this->assertNull(session('2fa_user_id'));
+        $this->assertSame(['Bbbbbbbbbb-2222222222'], $user->fresh()->two_factor_recovery_codes);
+        $this->assertCount(1, $user->fresh()->trusted_devices);
+
+        $user->fresh()->update(['trusted_devices' => null]);
+        $this->newSession();
+        $this->withSession(['2fa_user_id' => $user->id]);
+        $this->post('/2fa/verify', ['code' => $emailed])->assertSessionHasErrors('code'); // it ended with that login
+        $this->login($user);
+        $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        $this->assertGuest();
+
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertCodeNotLogged('Aaaaaaaaaa');
+    }
+
+    public function test_a_wrong_recovery_code_is_refused(): void
+    {
+        $other = tap($this->user2fa())->update(['two_factor_recovery_codes' => ['Cccccccccc-3333333333']]);
+        $user = $this->startRecovery();
+
+        foreach (['Wrongwrong-0000000000', 'aaaaaaaaaa-1111111111', 'Cccccccccc-3333333333'] as $code) {
+            $this->recover($code)->assertRedirect('/2fa/verify')->assertSessionHasErrors('recovery_code');
+            $this->assertStringNotContainsString($code, json_encode(session()->all()));
+            $this->assertCodeNotLogged($code);
+            // The page shows the recovery field again, empty
+            $this->get('/2fa/verify')->assertOk()->assertDontSee($code)
+                ->assertSee('id="recovery-group" >', false)->assertSee('id="code-group" hidden', false);
+        }
+        $this->assertGuest();
+        $this->assertCount(2, $user->fresh()->two_factor_recovery_codes);
+        $this->assertCount(1, $other->fresh()->two_factor_recovery_codes);
+    }
+
+    public function test_malformed_codes_are_refused_and_are_no_guess(): void
+    {
+        $user = $this->startRecovery();
+        $long = str_repeat('Longlong', 9);
+
+        foreach ([null, '', '  ', ['Aaaaaaaaaa-1111111111'], ...array_fill(0, 5, $long)] as $code) {
+            $this->recover($code)->assertSessionHasErrors('recovery_code');
+            $this->assertStringNotContainsString($long, json_encode(session()->all()));
+            $this->get('/2fa/verify')->assertOk();
+        }
+        foreach ([[], ['code' => [$this->code()]]] as $input) {
+            $this->from('/2fa/verify')->post('/2fa/verify', $input)->assertSessionHasErrors('code');
+            $this->get('/2fa/verify')->assertOk()->assertSee('id="recovery-group" hidden', false);
+        }
+        $this->assertGuest();
+
+        $this->recover('Aaaaaaaaaa-1111111111');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_recovery_and_emailed_codes_share_one_guess_limit(): void
+    {
+        $user = $this->startRecovery();
+        $wrong = 'Wrongwrong-0000000000';
+
+        // Sent together, only the recovery code is checked: one guess, and the right emailed code does not help
+        $this->post('/2fa/verify', ['code' => $this->code(), 'recovery_code' => $wrong])->assertSessionHasErrors('recovery_code');
+        $this->post('/2fa/verify', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        $this->recover($wrong);
+        $this->newSession();
+        $this->login($user);
+        $this->post('/2fa/verify', ['code' => $this->wrong($this->code())])->assertSessionHasErrors('code');
+        $this->recover($wrong);
+
+        $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+        $this->assertCount(2, $user->fresh()->two_factor_recovery_codes);
+
+        $this->travel(16)->minutes();
+        // Four wrong guesses still leave one, and a login clears the count
+        for ($i = 0; $i < 4; $i++) {
+            $this->recover($wrong);
+        }
+        $this->recover('Aaaaaaaaaa-1111111111')->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->newSession();
+        $this->login($user);
+        $this->recover($wrong);
+        $this->recover('Bbbbbbbbbb-2222222222');
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame([], $user->fresh()->two_factor_recovery_codes);
+    }
+
+    public function test_recovery_guesses_count_against_an_emailed_code_that_outlives_the_window(): void
+    {
+        $this->startRecovery();
+        $this->recover('Wrongwrong-0000000000');
+
+        $this->travel(14)->minutes();
+        $this->postJson('/2fa/resend')->assertOk();
+        for ($i = 0; $i < 4; $i++) {
+            $this->recover('Wrongwrong-0000000000');
+        }
+        $this->travel(2)->minutes();
+        $this->recover('Wrongwrong-0000000000');
+
+        $this->post('/2fa/verify', ['code' => $this->code()])->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_a_recovery_code_is_checked_against_the_latest_list(): void
+    {
+        $user = $this->startRecovery();
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            $queries[] = $query->sql;
+        });
+        $lock = Cache::lock("code-lock:login:{$user->id}", 60); // another request is checking a code
+        $this->assertTrue($lock->get());
+        Sleep::fake();
+        Sleep::whenFakingSleep(function () use ($lock, $user) {
+            $user->fresh()->update(['two_factor_recovery_codes' => ['Dddddddddd-4444444444']]);
+            $lock->release();
+        });
+
+        $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        $this->assertGuest();
+        $this->assertSame(['Dddddddddd-4444444444'], $user->fresh()->two_factor_recovery_codes);
+        $this->assertStringContainsString('for update', implode("\n", $queries));
+    }
+
+    public function test_recovery_codes_need_a_readable_list_and_2fa(): void
+    {
+        $user = $this->startRecovery();
+        $row = DB::table('users')->where('id', $user->id);
+
+        foreach ([null, encrypt('[]'), 'not encrypted'] as $list) {
+            $row->update(['two_factor_recovery_codes' => $list]);
+            $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        }
+        $user->fresh()->update(['two_factor_enabled' => false, 'two_factor_recovery_codes' => ['Aaaaaaaaaa-1111111111']]);
+        $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        $row->delete();
+        $this->recover('Aaaaaaaaaa-1111111111')->assertSessionHasErrors('recovery_code');
+        $this->assertGuest();
+    }
+
     public function test_password_reset_answers_the_same_for_unknown_emails(): void
     {
         $answers = [];
@@ -339,6 +533,16 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertGuest();
 
         $this->post('/2fa/verify', ['code' => $this->code('second@example.com')]);
+        $this->assertAuthenticatedAs($user);
+
+        // A recovery code is a second factor here too, and never replaces the reset code
+        $user->update(['two_factor_recovery_codes' => ['Aaaaaaaaaa-1111111111']]);
+        $this->newSession();
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+        $this->post('/forgot-password/verify-code', ['code' => 'Aaaaaa', 'recovery_code' => 'Aaaaaaaaaa-1111111111'])
+            ->assertSessionHasErrors('code');
+        $this->post('/forgot-password/verify-code', ['code' => $this->code($user->email)])->assertRedirect(route('2fa.verify'));
+        $this->recover('Aaaaaaaaaa-1111111111');
         $this->assertAuthenticatedAs($user);
     }
 

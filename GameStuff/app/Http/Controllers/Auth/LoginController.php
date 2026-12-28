@@ -160,13 +160,24 @@ class LoginController extends Controller
     }
 
     /**
- * Verify the 2FA code
+ * Verify the emailed 2FA code or a recovery code. When both are sent, only the recovery code is checked.
  */
 public function verifyTwoFactor(Request $request)
 {
-    $request->validate([
-        'code' => 'required|digits:6'
-    ]);
+    $isRecovery = $request->has('recovery_code');
+
+    if ($isRecovery) {
+        // $request->validate() would save the refused recovery code in the session
+        $validator = Validator::make($request->all(), ['recovery_code' => 'required|string|max:64']);
+
+        if ($validator->fails()) {
+            return back()->withErrors($validator);
+        }
+    } else {
+        $request->validate([
+            'code' => 'bail|required|string|digits:6'
+        ]);
+    }
 
     $userId = $request->session()->get('2fa_user_id');
 
@@ -175,10 +186,14 @@ public function verifyTwoFactor(Request $request)
             ->with('error', 'Verification session expired. Please login again.');
     }
 
-    if (!OneTimeCode::check("login:{$userId}", $request->code)) {
+    $verified = $isRecovery
+        ? OneTimeCode::checkRecovery("login:{$userId}", $userId, $request->recovery_code)
+        : OneTimeCode::check("login:{$userId}", $request->code);
+
+    if (!$verified) {
         \Log::warning('❌ 2FA verification failed', ['user_id' => $userId]);
 
-        return back()->withErrors(['code' => OneTimeCode::FAILED]);
+        return back()->withErrors([$isRecovery ? 'recovery_code' : 'code' => OneTimeCode::FAILED]);
     }
 
     // Login the user
