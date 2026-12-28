@@ -185,10 +185,8 @@ class TopUpController extends Controller
             }
 
             // Show processing page if payment is still pending
-            if ($paymentStatus === 'awaiting_payment_method' || $paymentStatus === 'processing') {
-                return view('user.payment-processing', [
-                    'topUp' => $topUp
-                ]);
+            if ($paymentStatus === 'processing') {
+                return view('user.payment-pending');
             }
 
             // If payment failed, redirect to failed page
