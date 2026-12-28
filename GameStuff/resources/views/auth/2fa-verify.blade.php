@@ -211,6 +211,11 @@
             font-weight: 600;
         }
 
+        .input-group #recovery_code {
+            padding-right: 40px;
+            letter-spacing: 1px;
+        }
+
         .input-group input:focus {
             outline: none;
             border-color: var(--primary);
@@ -379,6 +384,18 @@
         .code-actions p {
             color: var(--text-muted);
             font-size: 14px;
+        }
+
+        .code-actions button {
+            margin-top: 8px;
+            padding: 4px 8px;
+            background: none;
+            border: none;
+            font: inherit;
+            font-size: 14px;
+            color: var(--text-light);
+            text-decoration: underline;
+            cursor: pointer;
         }
 
         .code-actions a {
@@ -778,7 +795,8 @@
                     </div>
                 </div>
 
-                <div class="input-group">
+                @php($recovery = $errors->has('recovery_code'))
+                <div class="input-group" id="code-group" {{ $recovery ? 'hidden' : '' }}>
                     <label for="code">Verification Code</label>
                     <input type="text" 
                            id="code" 
@@ -788,10 +806,29 @@
                            pattern="[0-9]{6}"
                            placeholder="Enter 6-digit code"
                            class="verification-code"
-                           value="{{ old('code') }}">
+                           value="{{ is_string(old('code')) ? old('code') : '' }}"
+                           @disabled($recovery)>
                     <i class="fas fa-key input-icon"></i>
                     <div class="validation-message" id="code-validation">
                         Please enter a valid 6-digit verification code
+                    </div>
+                </div>
+
+                <div class="input-group" id="recovery-group" {{ $recovery ? '' : 'hidden' }}>
+                    <label for="recovery_code">Recovery Code</label>
+                    <input type="text"
+                           id="recovery_code"
+                           name="recovery_code"
+                           required
+                           pattern=".*\S.*"
+                           placeholder="Enter a recovery code"
+                           autocomplete="off"
+                           autocapitalize="none"
+                           spellcheck="false"
+                           @disabled(!$recovery)>
+                    <i class="fas fa-life-ring input-icon"></i>
+                    <div class="validation-message">
+                        Please enter one of your recovery codes
                     </div>
                 </div>
 
@@ -815,6 +852,7 @@
                         </a>
                         <span id="countdown" style="display: none;"> (Wait <span id="countdown-time">60</span>s)</span>
                     </p>
+                    <button type="button" id="recoveryToggle">Use a recovery code</button>
                 </div>
 
                 <button type="submit" class="login-btn" id="verifyButton">
@@ -862,6 +900,10 @@
             const cancelBackBtn = document.getElementById('cancelBackBtn');
             const confirmBackBtn = document.getElementById('confirmBackBtn');
             const codeValidation = document.getElementById('code-validation');
+            const codeGroup = document.getElementById('code-group');
+            const recoveryInput = document.getElementById('recovery_code');
+            const recoveryGroup = document.getElementById('recovery-group');
+            const recoveryToggle = document.getElementById('recoveryToggle');
             
             // Auto-format code input
             codeInput.addEventListener('input', function(e) {
@@ -880,38 +922,52 @@
             });
             
             // Custom validation handling
-            function validateCode() {
-                if (!codeInput.validity.valid) {
-                    codeValidation.textContent = 'Please enter a valid 6-digit verification code';
-                    codeValidation.classList.add('show');
-                    codeInput.parentElement.classList.add('shake');
+            function validateCode(input) {
+                const validation = input.parentElement.querySelector('.validation-message');
+                if (!input.validity.valid) {
+                    validation.classList.add('show');
+                    input.parentElement.classList.add('shake');
                     setTimeout(() => {
-                        codeInput.parentElement.classList.remove('shake');
+                        input.parentElement.classList.remove('shake');
                     }, 500);
                     return false;
                 } else {
-                    codeValidation.classList.remove('show');
+                    validation.classList.remove('show');
                     return true;
                 }
             }
 
             // Real-time validation
             codeInput.addEventListener('blur', function() {
-                validateCode();
+                validateCode(codeInput);
             });
+
+            // Only the visible field is enabled, so only that one is submitted
+            function showRecovery(show) {
+                recoveryGroup.hidden = recoveryInput.disabled = !show;
+                codeGroup.hidden = codeInput.disabled = show;
+                recoveryToggle.textContent = show ? 'Use the emailed code' : 'Use a recovery code';
+                (show ? recoveryInput : codeInput).focus();
+                document.querySelectorAll('.validation-message').forEach(message => message.classList.remove('show'));
+            }
+
+            recoveryToggle.addEventListener('click', () => showRecovery(recoveryInput.disabled));
+            // Keep the focus until the click: the blur message would move the button away from the pointer
+            recoveryToggle.addEventListener('mousedown', e => e.preventDefault());
 
             // Form submission validation
             verifyForm.addEventListener('submit', function(e) {
+                const input = recoveryInput.disabled ? codeInput : recoveryInput;
                 let isValid = true;
                 
                 // Validate code
-                if (!validateCode()) {
+                if (!validateCode(input)) {
                     isValid = false;
                 }
                 
                 if (!isValid) {
                     e.preventDefault();
-                    codeInput.focus();
+                    input.focus();
                     return;
                 }
                 
@@ -921,8 +977,8 @@
                 verifyButton.classList.add('btn-loading');
             });
             
-            // Focus on code input
-            codeInput.focus();
+            // Focus on the visible input
+            showRecovery(!recoveryGroup.hidden);
 
             // Back to Login Modal Handling
             backToLoginBtn.addEventListener('click', function() {

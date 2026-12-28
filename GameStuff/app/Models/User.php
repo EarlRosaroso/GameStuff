@@ -60,14 +60,13 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'two_factor_enabled' => 'boolean',
-        'two_factor_recovery_codes' => 'array',
         'trusted_devices' => 'array',
         'mute_ends_at' => 'datetime',
         'trade_ban_ends_at' => 'datetime',
     ];
 
     /**
-     * Set the two-factor recovery codes.
+     * Set the two-factor recovery codes. No array cast next to this: with it, Laravel does not see that they changed.
      */
 
     public function setTwoFactorRecoveryCodesAttribute($value)
