@@ -25,7 +25,7 @@ Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or l
    php artisan storage:link
    ```
 
-   Then fill in the database, mail, PayMongo and Steam values in `.env`. `PAYMONGO_WEBHOOK_SECRET` is the secret PayMongo returns when you register the webhook `https://<your-domain>/topup/webhook` for `payment.paid`; without it every webhook is refused.
+   Then fill in the database, mail, PayMongo and Steam values in `.env`. `APP_URL` must be the address people open the site with, because Steam sends them back there. `PAYMONGO_WEBHOOK_SECRET` is the secret PayMongo returns when you register the webhook `https://<your-domain>/topup/webhook` for `payment.paid`; without it every webhook is refused.
 3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
 4. In `ChatServer`, `BNSBot` and `AUCBot`, copy `.env.example` to `.env`. In each bot folder, add that bot's Steam login.
 5. Generate one shared secret and put the same value in `INTERNAL_API_TOKEN` in all four `.env` files (`GameStuff`, `ChatServer`, `BNSBot`, `AUCBot`):

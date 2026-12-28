@@ -425,15 +425,23 @@ class LoginSecurityTest extends CoinTestCase
     }
 
     /** The real library, with only its requests to Steam replaced */
-    private function fakeSteam(): void
+    private function fakeSteam(string $answer = 'is_valid:true'): void
     {
         $_SERVER['REQUEST_URI'] = '/';
         $_SERVER['REQUEST_METHOD'] = 'GET';
-        $this->app->bindIf(LightOpenID::class, fn ($app, $params) => tap(new class($params['host']) extends LightOpenID {
+        $this->app->bindIf(LightOpenID::class, fn ($app, $params) => tap(new class($params['host'], $answer) extends LightOpenID {
+            public function __construct($host, private string $answer)
+            {
+                parent::__construct($host);
+            }
+
             public function discover($url)
             {
                 Assert::assertTrue($this->verify_peer);
                 Assert::assertSame(ini_get('openssl.cafile') ?: null, $this->cainfo);
+                if (!str_starts_with($url, 'https://steamcommunity.com/openid')) {
+                    $this->identity = 'https://steamcommunity.com/openid/id/76500000000000007'; // as a hostile server can
+                }
                 $this->version = 2;
 
                 return $this->server = 'https://steamcommunity.com/openid/login';
@@ -443,9 +451,9 @@ class LoginSecurityTest extends CoinTestCase
             {
                 Assert::assertTrue($this->verify_peer);
 
-                return 'is_valid:true';
+                return $this->answer;
             }
-        }, fn ($openid) => $openid->data = request()->query()));
+        }, fn ($openid) => parse_str(request()->server('QUERY_STRING', ''), $openid->data))); // untrimmed, like $_GET
     }
 
     /** The address that Steam is asked to return to */
@@ -456,11 +464,11 @@ class LoginSecurityTest extends CoinTestCase
         return $query['openid_return_to'];
     }
 
-    private function steamCallback(string $returnTo, string $steamId): TestResponse
+    private function steamCallback(string $returnTo, string $steamId, array $forged = []): TestResponse
     {
         $id = "https://steamcommunity.com/openid/id/{$steamId}";
 
-        return $this->get($returnTo . (str_contains($returnTo, '?') ? '&' : '?') . http_build_query([
+        return $this->get($returnTo . (str_contains($returnTo, '?') ? '&' : '?') . http_build_query($forged + [
             'openid.ns' => 'http://specs.openid.net/auth/2.0', 'openid.mode' => 'id_res', 'openid.return_to' => $returnTo,
             'openid.claimed_id' => $id, 'openid.identity' => $id, 'openid.assoc_handle' => '1', 'openid.signed' => 'claimed_id', 'openid.sig' => 'x',
         ]));
@@ -517,5 +525,126 @@ class LoginSecurityTest extends CoinTestCase
         $this->steamCallback($own, '76500000000000008')->assertRedirect(route('user.dashboard'));
         $this->assertSame('76500000000000008', $victim->fresh()->steam_id);
         $this->steamCallback($own, '76500000000000008')->assertRedirect('/'); // works once
+    }
+
+    public function test_steam_login_rejects_a_forged_identity(): void
+    {
+        $this->fakeSteam();
+        $steamId = '76500000000000007'; // the account that the fake hostile server claims
+        $forged = array_map(fn ($id) => ['openid.claimed_id' => $id], [
+            'https://evil.test/',
+            "http://steamcommunity.com/openid/id/{$steamId}",
+            "https://steamcommunity.com.evil.test/openid/id/{$steamId}",
+            "https://steamcommunity.com@evil.test/openid/id/{$steamId}",
+            "https://steamcommunity-com.test/https://steamcommunity.com/openid/id/{$steamId}",
+            "https://steamcommunity.com/openid/id/{$steamId}\n",
+            ["https://steamcommunity.com/openid/id/{$steamId}"],
+        ]);
+        $forged[] = ['openid.claimed_id' => null, 'openid.identity' => 'https://evil.test/']; // the library then uses this one
+        $attack = function (?User $visitor) use ($forged, $steamId) {
+            $users = User::count();
+            foreach ($forged as $params) {
+                $this->newSession();
+                $visitor && $this->actingAs($visitor);
+                $this->steamCallback($this->startSteamLogin(), $steamId, $params)
+                    ->assertRedirect('/')->assertSessionHas('error', 'Steam login failed.');
+                $visitor ? $this->assertSame($visitor->steam_id, $visitor->fresh()->steam_id) : $this->assertGuest();
+                $this->assertSame($users, User::count());
+            }
+        };
+
+        $attack(null);
+        $attack($this->user());
+        $this->user()->update(['steam_id' => $steamId]);
+        $attack(null);
+    }
+
+    public function test_steam_login_needs_the_confirmation_of_steam(): void
+    {
+        $this->fakeSteam('is_valid:false');
+        $user = $this->user();
+        $user->update(['steam_id' => '76500000000000003']);
+
+        $this->steamCallback($this->startSteamLogin(), $user->steam_id)
+            ->assertRedirect('/')->assertSessionHas('error', 'Steam login failed.');
+        $this->assertGuest();
+    }
+
+    public function test_returning_steam_user_is_logged_in_to_the_same_account(): void
+    {
+        $this->fakeSteam();
+        $steamId = '76500000000000004';
+
+        foreach (['user.dashboard' => $this->user(), 'admin.dashboard' => $this->admin()] as $dashboard => $user) {
+            User::where('steam_id', $steamId)->update(['steam_id' => null]);
+            $user->update(['steam_id' => $steamId]);
+            $users = User::count();
+            $this->newSession();
+            $returnTo = $this->startSteamLogin();
+            [$id, $token] = [session()->getId(), session()->token()];
+
+            $this->steamCallback($returnTo, $steamId)->assertRedirect(route($dashboard));
+            $this->assertAuthenticatedAs($user);
+            $this->assertSame($users, User::count());
+            $this->assertNotSame($id, session()->getId());
+            $this->assertNotSame($token, session()->token());
+        }
+
+        // A logged-in user still cannot take over somebody else's Steam account
+        $other = $this->user();
+        $this->newSession();
+        $this->actingAs($other)->steamCallback($this->startSteamLogin(), $steamId)
+            ->assertSessionHas('error', 'This Steam account is already linked to another user.');
+        $this->assertAuthenticatedAs($other);
+        $this->assertSame($other->steam_id, $other->fresh()->steam_id);
+    }
+
+    public function test_steam_login_keeps_2fa_unless_the_device_is_trusted(): void
+    {
+        $this->fakeSteam();
+        $steamId = '76500000000000005';
+        $user = $this->user2fa();
+        $user->update(['steam_id' => $steamId]);
+
+        $this->steamCallback($this->startSteamLogin(), $steamId)->assertRedirect(route('2fa.verify'));
+        $this->assertGuest();
+        $this->post('/2fa/verify', ['code' => $this->code(), 'remember_device' => '1'])->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+
+        $this->newSession();
+        $this->steamCallback($this->startSteamLogin(), $steamId)->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+
+        $user->refresh()->update(['trusted_devices' => [
+            ['trusted_until' => now()->subMinute()->toDateTimeString()] + $user->trusted_devices[0],
+        ]]);
+        $this->newSession();
+        $this->steamCallback($this->startSteamLogin(), $steamId)->assertRedirect(route('2fa.verify'));
+        $this->assertGuest();
+    }
+
+    public function test_steam_uses_the_configured_address(): void
+    {
+        $this->fakeSteam();
+
+        foreach (['https://games.example', 'https://games.example/'] as $url) {
+            config(['app.url' => $url]);
+            $this->newSession();
+            $location = $this->get('http://evil.test/auth/steam')->assertRedirect()->headers->get('Location');
+            parse_str(parse_url($location, PHP_URL_QUERY), $query);
+
+            $this->assertSame('https://games.example', $query['openid_realm']);
+            $this->assertStringStartsWith('https://games.example/auth/steam/callback?state=', $query['openid_return_to']);
+        }
+
+        $user = $this->user();
+        $user->update(['steam_id' => '76500000000000006']);
+        $this->steamCallback($query['openid_return_to'], $user->steam_id);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_login_page_links_to_steam_login(): void
+    {
+        $this->get('/login')->assertOk()->assertSee('href="' . route('steam.login') . '"', false)->assertSee('Sign in with Steam');
     }
 }

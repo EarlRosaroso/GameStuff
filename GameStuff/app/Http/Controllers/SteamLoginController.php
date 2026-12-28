@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Http\Request;
@@ -39,13 +40,9 @@ class SteamLoginController extends Controller
             return redirect('/')->with('error', 'Steam login cancelled.');
         }
 
-        // Validate OpenID
-        if ($openid->mode && $openid->validate()) {
-            $id = $openid->identity;
-            if (!preg_match("/^https:\/\/steamcommunity.com\/openid\/id\/(\d+)$/", $id, $matches)) {
-                return redirect('/')->with('error', 'Invalid Steam ID.');
-            }
-
+        // validate() asks the server named in this value, so it must be Steam's; $request has a trimmed copy
+        $claimedId = $openid->data['openid_claimed_id'] ?? null;
+        if (is_string($claimedId) && preg_match('~^https://steamcommunity\.com/openid/id/(\d+)\z~', $claimedId, $matches) && $openid->validate()) {
             $steamId = $matches[1];
 
             // Check if Steam ID is already linked to another user
@@ -64,9 +61,16 @@ class SteamLoginController extends Controller
                 return redirect()->route('user.dashboard')->with('success', 'Steam linked successfully!');
             }
 
-            // Not logged in → prevent login if Steam ID already exists
+            // Not logged in → returning user, same steps as the password login
             if ($existingUser) {
-                return redirect('/')->with('error', 'This Steam account is already linked to another user.');
+                if ($existingUser->two_factor_enabled && !$this->isDeviceTrusted($existingUser, $request)) {
+                    return app(LoginController::class)->startTwoFactor($request, $existingUser);
+                }
+
+                Auth::login($existingUser);
+                $request->session()->regenerate();
+
+                return redirect()->route($existingUser->is_admin ? 'admin.dashboard' : 'user.dashboard');
             }
 
             // Fetch Steam profile data
@@ -101,8 +105,9 @@ class SteamLoginController extends Controller
 
     private function openId(string $state): LightOpenID
     {
-        $openid = app(LightOpenID::class, ['host' => 'http://127.0.0.1:8000']);
-        $openid->returnUrl = route('steam.callback', ['state' => $state]); // must be the same in both steps
+        $url = rtrim(config('app.url'), '/'); // not the Host header, which the visitor controls
+        $openid = app(LightOpenID::class, ['host' => $url]);
+        $openid->returnUrl = $url . route('steam.callback', ['state' => $state], false); // must be the same in both steps
         $openid->verify_peer = true; // the library does not check certificates by default
         $openid->cainfo = ini_get('openssl.cafile') ?: null; // its fallback without cURL cannot work without a path
 
