@@ -41,7 +41,10 @@ function element() {
     innerHTML: '', textContent: '0', style: {}, children: [], classList: { add() {}, remove() {}, toggle() {} },
     appendChild(child) { this.children.push(child); },
     prepend(child) { this.children.push(child); },
-    addEventListener(event, handler) { this[event] = handler; },
+    addEventListener(event, handler) { // all listeners run, in the order they were added
+      const first = this[event];
+      this[event] = first ? function (e) { first.call(this, e); handler.call(this, e); } : handler;
+    },
   };
 }
 
@@ -210,6 +213,240 @@ test('user-listings: relisting uses the starting bid that was just saved', async
   assert.strictEqual(relistForm.action, '/user/auction/relist/7');
   assert.strictEqual(relistForm.elements.item_id.value, '7');
   assert.strictEqual(relistForm.elements.starting_bid.value, '4321');
+});
+
+// --- SIGN-IN PAGES: whole scripts run, in the order of the page, with a fake DOM and clock ---
+const scripts = (name) => [...view(name).matchAll(/<script(?: src="{{ asset\('(.*?)'\) }}")?>(.*?)<\/script>/gs)]
+  .map(([, file, code]) => (file ? read(`public/${file}`) : code));
+
+function field(id, pattern) {
+  return {
+    ...element(), id, value: '', dataset: { error: `Wrong ${id}` }, attributes: {}, validationMessage: '',
+    get validity() { return { customError: this.validationMessage !== '', valid: !this.validationMessage && pattern.test(this.value) }; },
+    setCustomValidity(message) { this.validationMessage = message; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    focus() { this.focused = true; },
+  };
+}
+
+// fields: the pattern of each field by its id. ids: the other elements that the test looks at
+function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /^\d{6}$/, password: /./ }, ids = {}) {
+  const inputs = Object.entries(fields).map(([id, pattern]) => field(id, pattern));
+  const button = { disabled: false, textContent: 'Verify', dataset: { busy: 'Verifying...' } };
+  const reveal = { ...element(), textContent: 'Show', dataset: { reveals: 'password' } };
+  const form = {
+    ...element(), sent: 0, querySelector: () => button, querySelectorAll: () => inputs.filter((input) => !input.disabled),
+    requestSubmit(submitter = null) {
+      let defaultPrevented = false;
+      form.submit({ submitter, get defaultPrevented() { return defaultPrevented; }, preventDefault() { defaultPrevented = true; } });
+      if (!defaultPrevented) form.sent++;
+    },
+  };
+  const elements = { registerForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
+  const main = element();
+  const timers = [];
+  const context = vm.createContext({
+    now: 0, window: element(), setTimeout: (run, _, ...args) => timers.push(() => run(...args)), localStorage: { getItem: () => null },
+    document: {
+      querySelector: () => main,
+      getElementById: (id) => (elements[id] ??= element()),
+      querySelectorAll: (selector) => ({ '[data-error]': inputs, '[data-reveals]': [reveal], 'main form': [form] })[selector],
+    },
+  });
+  vm.runInContext('Date.now = () => now', context);
+  sources.forEach((source) => vm.runInContext(source, context));
+  return {
+    context, ...elements, button, reveal, form, main, timers,
+    message: (id) => elements[`${id}Error`].textContent,
+    type(value, input = elements.code) { input.value = value; input.input(); },
+  };
+}
+
+test('sign-in: a wrong field shows its message until it is right', () => {
+  const { code, password, button, form, message, type } = signInPage();
+  code.blur();
+  assert.deepStrictEqual([message('code'), code.attributes['aria-invalid']], ['Wrong code', 'true']);
+  type('12345');
+  assert.strictEqual(message('code'), 'Wrong code');
+
+  code.focused = false;
+  form.requestSubmit(button);
+  assert.deepStrictEqual([form.sent, button.disabled, code.focused, password.focused], [0, false, true, undefined]); // the first wrong field
+  assert.strictEqual(message('password'), 'Wrong password');
+
+  type('123456');
+  assert.deepStrictEqual([message('code'), code.attributes['aria-invalid']], ['', 'false']);
+  password.setCustomValidity('Passwords do not match');
+  password.blur();
+  assert.strictEqual(message('password'), 'Passwords do not match');
+});
+
+test('sign-in: the code keeps only digits and is sent once, on the 6th', () => {
+  const { context, password, code, button, form, type } = signInPage();
+  password.value = 'x';
+  type('12 3a45');
+  assert.deepStrictEqual([code.value, form.sent], ['12345', 0]);
+  type('123456');
+  assert.deepStrictEqual([form.sent, button.disabled, button.textContent], [1, true, 'Verifying...']);
+  type('123457');
+  form.requestSubmit(button);
+  assert.strictEqual(form.sent, 1);
+
+  context.window.pageshow({ persisted: false });
+  assert.strictEqual(button.disabled, true);
+  context.window.pageshow({ persisted: true }); // the Back button
+  assert.deepStrictEqual([button.disabled, button.textContent], [false, 'Verify']);
+  form.requestSubmit(button);
+  assert.strictEqual(form.sent, 2);
+});
+
+test('sign-in: show password, and clicks that keep the focus', () => {
+  const { password, reveal, main } = signInPage();
+  password.type = 'password';
+  reveal.click();
+  assert.deepStrictEqual([password.type, reveal.textContent], ['text', 'Hide']);
+  reveal.click();
+  assert.deepStrictEqual([password.type, reveal.textContent], ['password', 'Show']);
+
+  for (const found of [{}, null]) {
+    let prevented = false;
+    main.mousedown({ target: { closest: () => found }, preventDefault() { prevented = true; } });
+    assert.strictEqual(prevented, found !== null);
+  }
+});
+
+test('sign-in: the resend countdown follows the clock', () => {
+  const { context, timers } = signInPage();
+  context.button = {};
+  vm.runInContext('waitToResend(button, 60000)', context);
+  assert.deepStrictEqual({ ...context.button }, { disabled: true, textContent: 'Resend in 60s' });
+  context.now = 45000; // a tab in the background gets few timers
+  timers.shift()();
+  assert.strictEqual(context.button.textContent, 'Resend in 15s');
+  context.now = 60000;
+  timers.shift()();
+  assert.deepStrictEqual({ ...context.button }, { disabled: false, textContent: 'Resend code' });
+  assert.strictEqual(timers.length, 0);
+});
+
+test('auth/2fa-verify: resending a code', async () => {
+  const { context } = signInPage();
+  const text = () => ({ set innerHTML(html) { throw new Error(`HTML written: ${html}`); } });
+  const [button, status, problem, stored] = [{}, text(), text(), {}];
+  Object.assign(context, {
+    resendButton: button, resendStatus: status, resendError: problem, verifyForm: { elements: { _token: { value: 'token' } } },
+    localStorage: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = String(value); } }, console: { error() {} },
+  });
+  const source = view('auth/2fa-verify').replace("{{ route('2fa.resend') }}", '/2fa/resend');
+  vm.runInContext(block(source, 'function continueCountdown') + block(source, 'async function resendCode'), context);
+  context.now = 1000000;
+
+  const answer = (json) => async () => ({ json });
+  const failed = 'Failed to resend code. Please try again.';
+  for (const [fetch, message] of [
+    ...HOSTILE.map((text) => [answer(async () => ({ success: false, message: text })), text]),
+    [answer(async () => ({ message: 'CSRF token mismatch.' })), failed],
+    [answer(async () => JSON.parse('<html>')), failed],
+    [async () => { throw new TypeError('offline'); }, failed],
+  ]) {
+    context.fetch = fetch;
+    const done = context.resendCode();
+    assert.deepStrictEqual([button.disabled, problem.textContent], [true, '']);
+    await done;
+    assert.deepStrictEqual([problem.textContent, status.textContent, stored], [message, '', {}]);
+    assert.deepStrictEqual({ ...button }, { disabled: false, textContent: 'Resend code' }); // can be tried again
+  }
+
+  context.fetch = async (url, { method, headers, body }) => {
+    assert.deepStrictEqual([url, method, headers['X-CSRF-TOKEN'], body], ['/2fa/resend', 'POST', 'token', undefined]);
+    return { json: async () => ({ success: true, message: 'sent' }) };
+  };
+  await context.resendCode();
+  assert.deepStrictEqual([problem.textContent, status.textContent, stored], ['', 'New verification code sent!', { '2fa_last_resend': '1000000' }]);
+  assert.deepStrictEqual({ ...button }, { disabled: true, textContent: 'Resend in 60s' });
+
+  context.now += 20000; // a reload continues the countdown
+  context.continueCountdown();
+  assert.strictEqual(button.textContent, 'Resend in 40s');
+});
+
+test('auth/2fa-verify: only the visible field is enabled', () => {
+  const groups = { 'code-group': { hidden: false }, 'recovery-group': { hidden: true } };
+  const page = signInPage(scripts('auth/2fa-verify'), { code: /^\d{6}$/, recovery_code: /\S/ }, groups);
+  const { code, recovery_code: recovery, recoveryToggle, message } = page;
+  const assertVisible = (shown, hidden, label) => {
+    assert.deepStrictEqual([shown, hidden].map((input) => input.disabled), [false, true]);
+    assert.deepStrictEqual([groups['code-group'].hidden, groups['recovery-group'].hidden], [shown !== code, shown !== recovery]);
+    assert.deepStrictEqual([shown.focused, recoveryToggle.textContent, message(shown.id)], [true, label, '']);
+    shown.focused = false;
+  };
+
+  assertVisible(code, recovery, 'Use a recovery code');
+  code.blur(); // its message is gone when the field comes back
+  recoveryToggle.click();
+  assertVisible(recovery, code, 'Use the emailed code');
+  recoveryToggle.click();
+  assertVisible(code, recovery, 'Use a recovery code');
+});
+
+test('auth/verify-account-change: a new code can be requested after 60 seconds', () => {
+  const { resendButton } = signInPage(scripts('auth/verify-account-change'), { code: /^\d{6}$/ }, { resendButton: {} });
+  assert.deepStrictEqual({ ...resendButton }, { disabled: true, textContent: 'Resend in 60s' });
+});
+
+function registerPage() {
+  const classes = new Set(['hidden']);
+  const classList = { add: (name) => classes.add(name), remove: (name) => classes.delete(name) };
+  const page = signInPage(scripts('auth/register'), { password: /./, password_confirmation: /./ }, {
+    agreeButton: { classList, disabled: false, textContent: 'I agree', dataset: { busy: 'Creating account...' } },
+    termsText: { ...element(), scrollTop: 0, clientHeight: 300, scrollHeight: 900 },
+    strengthText: element(),
+    termsModal: { opened: 0, showModal() { this.opened++; } },
+  });
+  return { ...page, confirmation: page.password_confirmation, agreeHidden: () => classes.has('hidden') };
+}
+
+test('auth/register: the passwords must match', () => {
+  const { password, confirmation, button, form, termsModal, message, type } = registerPage();
+  type('secret12', password);
+  type('secret1', confirmation);
+  form.requestSubmit(button);
+  assert.deepStrictEqual([form.sent, termsModal.opened, confirmation.focused], [0, 0, true]);
+  assert.strictEqual(message('password_confirmation'), 'Passwords do not match');
+  type('secret12', confirmation);
+  assert.strictEqual(message('password_confirmation'), '');
+  form.requestSubmit(button);
+  assert.strictEqual(termsModal.opened, 1);
+
+  type('secret123', password); // changed after the confirmation
+  assert.strictEqual(message('password_confirmation'), 'Passwords do not match');
+});
+
+test('auth/register: the terms must be read to the end before the form is sent, once', () => {
+  const { password, confirmation, button, form, termsText, termsModal, agreeButton, agreeHidden, strengthText, type } = registerPage();
+  type('secret12', password);
+  type('secret12', confirmation);
+  form.requestSubmit(button);
+  assert.deepStrictEqual([form.sent, termsModal.opened, agreeHidden()], [0, 1, true]);
+  assert.deepStrictEqual([button.disabled, button.textContent], [false, 'Verify']); // not marked as sent
+  termsText.scrollTop = 595;
+  termsText.scroll();
+  assert.strictEqual(agreeHidden(), false);
+
+  form.requestSubmit(button); // opened again: from the top
+  assert.deepStrictEqual([termsText.scrollTop, agreeHidden()], [0, true]);
+  termsText.clientHeight = 900; // everything fits, so there is nothing to scroll
+  form.requestSubmit(button);
+  assert.strictEqual(agreeHidden(), false);
+
+  form.requestSubmit(agreeButton);
+  form.requestSubmit(agreeButton);
+  assert.deepStrictEqual([form.sent, agreeButton.disabled, agreeButton.textContent], [1, true, 'Creating account...']);
+
+  for (const [value, text] of [['', 'Weak'], ['abcdefgh', 'Weak'], ['Abcdefgh', 'Fair'], ['Abcdefg1', 'Good'], ['Abcdef1!', 'Strong'], ['aB1!', 'Good']]) {
+    type(value, password);
+    assert.strictEqual(strengthText.textContent, `${text} password`);
+  }
 });
 
 // --- DASHBOARD SEARCH: the real code, with a fake $.get, DOM and timers ---
