@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class MigrationTest extends TestCase
+{
+    protected function tearDown(): void
+    {
+        // Creating tables commits, so the next test needs a new database
+        RefreshDatabaseState::$migrated = false;
+
+        parent::tearDown();
+    }
+
+    /** A database from before the migrations covered every table: nothing recorded, one user with a notification */
+    private function existingDatabase(): void
+    {
+        // Only the first migration, so that later ones still run on it
+        Artisan::call('migrate:fresh', ['--path' => 'database/migrations/2025_12_29_000000_create_all_tables.php']);
+        DB::table('migrations')->delete();
+
+        $user = User::factory()->create(['gs_coins' => 500]);
+        DB::table('notifications')->insert(['user_id' => $user->id, 'type' => 'test', 'data' => '{}']);
+    }
+
+    private function rows(): array
+    {
+        return [
+            DB::table('users')->get(['id', 'email', 'gs_coins'])->all(),
+            DB::table('notifications')->get(['id', 'user_id', 'type'])->all(),
+        ];
+    }
+
+    private function assertMigrateKeepsRows(): void
+    {
+        $rows = $this->rows();
+        $this->assertCount(1, $rows[0]);
+        $this->assertCount(1, $rows[1]);
+
+        $this->assertSame(0, Artisan::call('migrate'));
+
+        $this->assertEquals($rows, $this->rows());
+        $this->assertMatchesSchema();
+    }
+
+    private function structure(): array
+    {
+        $tables = [];
+        foreach (DB::select('show tables') as $row) {
+            $table = current((array) $row);
+            $create = DB::selectOne("show create table `{$table}`")->{'Create Table'};
+            $tables[$table] = preg_replace('/ AUTO_INCREMENT=\d+/', '', $create);
+        }
+
+        return $tables;
+    }
+
+    private function assertMatchesSchema(): void
+    {
+        $actual = $this->structure();
+
+        Artisan::call('db:wipe'); // schema.sql would leave a table that it does not know
+        DB::unprepared(file_get_contents(base_path('../schema.sql')));
+
+        $this->assertEquals($this->structure(), $actual);
+    }
+
+    public function test_migrate_builds_the_same_database_as_schema_sql(): void
+    {
+        $this->assertSame(0, Artisan::call('migrate:fresh'));
+
+        $this->assertMatchesSchema();
+    }
+
+    public function test_migrate_keeps_a_database_without_recorded_migrations(): void
+    {
+        $this->existingDatabase();
+
+        $this->assertMigrateKeepsRows();
+    }
+
+    public function test_migrate_keeps_a_database_with_old_migrations(): void
+    {
+        $this->existingDatabase();
+        DB::table('migrations')->insert([
+            ['migration' => '2019_12_14_000001_create_personal_access_tokens_table', 'batch' => 1],
+            ['migration' => '2025_09_10_151442_add_gs_coins_to_users_table', 'batch' => 2],
+            ['migration' => '2025_11_02_115946_create_top_ups_table', 'batch' => 3],
+        ]);
+
+        $this->assertMigrateKeepsRows();
+    }
+
+    public function test_migrate_adds_only_a_missing_table(): void
+    {
+        $this->existingDatabase();
+        DB::statement('drop table auction_bids');
+
+        $this->assertMigrateKeepsRows();
+    }
+}
