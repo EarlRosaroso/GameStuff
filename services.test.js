@@ -5,6 +5,8 @@ const crypto = require('node:crypto');
 const http = require('node:http');
 const Module = require('node:module');
 const { once, EventEmitter } = require('node:events');
+const { Readable, Writable } = require('node:stream');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('./ChatServer/node_modules/ws');
@@ -34,13 +36,27 @@ Module._load = (name, ...rest) => stubs[name] || load(name, ...rest);
 process.loadEnvFile = () => {};
 delete process.env.HOST;
 
-// Requests from the bots to Laravel are recorded, never sent
+// Requests from the bots to Laravel are recorded, never sent. Each one takes the next answer: a status or an error.
 const toLaravel = [];
+let answers = [];
 const { request } = http;
 http.request = (url, options, ...rest) => {
   if (!String(url).startsWith('http://127.0.0.1:8000/')) return request(url, options, ...rest);
-  toLaravel.push([String(url), new Headers(options.headers).get('X-Internal-Token')]);
-  throw new Error('not sent');
+  const sent = [String(url), new Headers(options.headers).get('X-Internal-Token')];
+  toLaravel.push(sent);
+  if (!answers.length) throw new Error('not sent');
+
+  const answer = answers.shift();
+  const chunks = [];
+  return Object.assign(new Writable({
+    write(chunk, encoding, done) { chunks.push(chunk); done(); },
+    final(done) {
+      sent.push(options.method, String(Buffer.concat(chunks)));
+      if (answer instanceof Error) return done(answer);
+      this.emit('response', Object.assign(Readable.from(['{}']), { statusCode: answer, headers: {}, rawHeaders: [] }));
+      done();
+    },
+  }), { abort() {}, setTimeout() {} });
 };
 
 const servers = [];
@@ -94,7 +110,7 @@ async function connect(token) {
   }));
   return client;
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+const settle = () => sleep(100); // real time, also while a test replaces setTimeout
 
 before(async () => {
   // Checked first: afterwards the module is cached with a token
@@ -259,5 +275,37 @@ for (const [file, port, report] of [
     steam.emit('sentOfferChanged', { id: 1, state: 3, data: (key) => ({ type: 'buy', db_id: 1 })[key] });
     await settle();
     assert.deepStrictEqual(toLaravel.at(-1), [`http://127.0.0.1:8000/api/${report}`, SECRET]);
+  });
+
+  test(`${path.basename(file)} sends a report again only when it was refused`, async (t) => {
+    let waited = 0;
+    t.mock.method(globalThis, 'setTimeout', (done, ms) => { waited += ms; setImmediate(done); });
+    const log = t.mock.method(console, 'log', () => {});
+    const error = t.mock.method(console, 'error', () => {});
+    const printed = (print, text) => print.mock.calls.filter((call) => String(call.arguments[0]).includes(text)).length;
+
+    for (const [replies, tries, updated, gaveUp] of [
+      [[429, 200], 2, 1, 0],
+      [Array(20).fill(429), 6, 0, 1],
+      [[500, 200], 1, 1, 0],
+      [[new Error('connect ECONNREFUSED'), 200], 1, 0, 0],
+    ]) {
+      waited = toLaravel.length = 0;
+      log.mock.resetCalls();
+      error.mock.resetCalls();
+      answers = [...replies];
+      steam.emit('sentOfferChanged', { id: 1, state: 3, data: (key) => ({ type: 'buy', db_id: 1 })[key] });
+      await settle();
+      answers = [];
+
+      assert.strictEqual(toLaravel.length, tries, String(replies));
+      for (const [url, token, method, body] of toLaravel) {
+        assert.deepStrictEqual([url, token, method], [`http://127.0.0.1:8000/api/${report}`, SECRET, 'POST']);
+        assert.strictEqual(JSON.parse(body).id, 1);
+        assert.strictEqual(body, toLaravel[0][3]);
+      }
+      assert.deepStrictEqual([printed(log, 'Backend updated'), printed(error, 'Gave up')], [updated, gaveUp], String(replies));
+      if (gaveUp) assert.ok(waited > 60000, 'longer than the one-minute limit'); else assert.strictEqual(waited > 0, tries > 1);
+    }
   });
 }

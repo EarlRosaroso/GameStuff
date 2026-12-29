@@ -2,6 +2,7 @@
 process.loadEnvFile(require('path').join(__dirname, '.env'));
 
 const { token: internalToken, requireInternalToken } = require('../internal-token');
+const { retryRefused } = require('../retry-refused');
 const SteamUser = require('steam-user');
 const SteamCommunity = require('steamcommunity');
 const TradeOfferManager = require('steam-tradeoffer-manager');
@@ -66,7 +67,7 @@ client.on('webSession', (sessionID, cookies) => {
 
 // Every request below goes to Laravel, so each one carries the shared secret
 const fetch = (url, options = {}) => import('node-fetch').then(({ default: fetch }) =>
-  fetch(url, { ...options, headers: { ...options.headers, 'X-Internal-Token': internalToken } }));
+  retryRefused(() => fetch(url, { ...options, headers: { ...options.headers, 'X-Internal-Token': internalToken } })));
 
 // ✅ Helper: fetch BOT inventory (not seller)
 async function getInventory(appid, contextid) {

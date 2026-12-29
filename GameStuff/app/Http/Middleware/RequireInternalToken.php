@@ -13,12 +13,17 @@ class RequireInternalToken
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $token = (string) config('services.internal.token');
-
-        if ($token === '' || !hash_equals($token, (string) $request->header('X-Internal-Token'))) {
+        if (!self::hasValidToken($request)) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
         return $next($request);
+    }
+
+    public static function hasValidToken(Request $request): bool
+    {
+        $token = (string) config('services.internal.token');
+
+        return $token !== '' && hash_equals($token, (string) $request->header('X-Internal-Token'));
     }
 }
