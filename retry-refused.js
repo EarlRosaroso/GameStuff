@@ -2,7 +2,8 @@
 async function retryRefused(send) {
   for (let tries = 1; ; tries++) {
     const res = await send();
-    if (res.status !== 429) return res;
+    if (res.ok) return res;
+    if (res.status !== 429) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 500)}`);
     if (tries === 6) {
       console.error(`❌ Gave up after ${tries} tries, too many requests: ${res.url}`);
       throw new Error('HTTP 429');

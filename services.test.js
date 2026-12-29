@@ -10,17 +10,21 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('./ChatServer/node_modules/ws');
+const ETradeOfferState = require('./BNSBot/node_modules/steam-tradeoffer-manager/resources/ETradeOfferState');
 
 const SECRET = 'test-secret';
 
 // Nothing real may be used: no .env files, no Steam, no chat server connection, no fixed ports
 const offers = [];
 let steam; // the last one made by a bot is its trade manager
+let steamOffer = {}; // what Steam answers when a bot asks for an offer
+let inventory = [];
 class FakeSteam extends EventEmitter {
-  static ETradeOfferState = { Accepted: 3 };
+  static ETradeOfferState = ETradeOfferState;
   constructor() { super(); steam = this; }
   logOn() {}
-  getOffer(id, done) { done(null, {}); }
+  getOffer(id, done) { done(null, steamOffer); }
+  getInventoryContents(appid, contextid, tradableOnly, done) { done(null, inventory); }
   createOffer(steamId) {
     return { addTheirItem() {}, addMyItem() {}, setMessage() {}, data() {}, send: (done) => { offers.push(steamId); done(null, 'sent'); } };
   }
@@ -34,6 +38,7 @@ const stubs = {
 const load = Module._load;
 Module._load = (name, ...rest) => stubs[name] || load(name, ...rest);
 process.loadEnvFile = () => {};
+console.log = () => {}; // the bots' output can garble the results node --test sends over stdout
 delete process.env.HOST;
 
 // Requests from the bots to Laravel are recorded, never sent. Each one takes the next answer: a status or an error.
@@ -287,7 +292,7 @@ for (const [file, port, report] of [
     for (const [replies, tries, updated, gaveUp] of [
       [[429, 200], 2, 1, 0],
       [Array(20).fill(429), 6, 0, 1],
-      [[500, 200], 1, 1, 0],
+      [[500, 200], 1, 0, 0],
       [[new Error('connect ECONNREFUSED'), 200], 1, 0, 0],
     ]) {
       waited = toLaravel.length = 0;
@@ -305,7 +310,67 @@ for (const [file, port, report] of [
         assert.strictEqual(body, toLaravel[0][3]);
       }
       assert.deepStrictEqual([printed(log, 'Backend updated'), printed(error, 'Gave up')], [updated, gaveUp], String(replies));
+      assert.strictEqual(printed(error, 'Error handling sentOfferChanged'), updated ? 0 : 1, String(replies)); // a failed report is logged as one
       if (gaveUp) assert.ok(waited > 60000, 'longer than the one-minute limit'); else assert.strictEqual(waited > 0, tries > 1);
+    }
+  });
+
+  const item = { appid: 730, contextid: '2', assetid: '11', classid: '21', instanceid: '31', market_hash_name: 'AK' };
+  const sentOffer = (type, state) => ({
+    id: 1,
+    state: ETradeOfferState[state],
+    itemsToGive: type === 'deposit' ? [] : [item],
+    itemsToReceive: type === 'deposit' ? [item] : [],
+    data: (key) => ({ type, db_id: 42 })[key],
+  });
+  async function reportsOf(offer) {
+    toLaravel.length = 0;
+    answers = Array(5).fill(200);
+    steamOffer = offer;
+    steam.emit('sentOfferChanged', offer);
+    await settle();
+    answers = [];
+    return toLaravel.map(([url, , method, body]) => [method, url, body && JSON.parse(body)]);
+  }
+
+  for (const state of ['Countered', 'Expired', 'Canceled', 'Declined', 'CanceledBySecondFactor']) {
+    test(`${path.basename(file)} reports a sent offer that ended as ${state} once, to its own listing`, async () => {
+      for (const [type, status_override] of [['deposit', 'cancelled'], ['buy', 'cancelled'], ['return', 'holding']]) {
+        assert.deepStrictEqual(await reportsOf(sentOffer(type, state)), [['POST', `http://127.0.0.1:8000/api/${report}`, {
+          id: 42, steam_asset_id: '11', context_id: '2', appid: 730, status_override, type,
+        }]], type);
+      }
+    });
+  }
+
+  test(`${path.basename(file)} does not report an offer that Steam can still complete`, async () => {
+    for (const state of ['InEscrow', 'InvalidItems']) assert.deepStrictEqual(await reportsOf(sentOffer('buy', state)), [], state);
+  });
+
+  test(`${path.basename(file)} credits an accepted deposit to its own listing`, async () => {
+    inventory = [{ ...item, assetid: '99', tradable: true }];
+    assert.deepStrictEqual(await reportsOf(sentOffer('deposit', 'Accepted')), [['POST', `http://127.0.0.1:8000/api/${report}`, {
+      id: 42, steam_asset_id: '99', context_id: '2', appid: 730, classid: '21', instanceid: '31',
+      trade_locked_until: null, status_override: 'holding', type: 'deposit',
+    }]]);
+  });
+
+  test(`${path.basename(file)} cancels an unanswered offer after 5 minutes and leaves the report to sentOfferChanged`, async (t) => {
+    const later = setTimeout;
+    let expire;
+    t.mock.method(globalThis, 'setTimeout', (done, ms, ...args) => (ms === 5 * 60 * 1000 ? expire = done : later(done, ms, ...args)));
+
+    for (const type of ['deposit', 'buy', 'return']) {
+      const bot = servers.find((server) => server.port === port).server;
+      const body = { steam_id: '1', asset_id: '11', context_id: '2', appid: 730, type, db_id: 42 };
+      assert.strictEqual((await post(`http://127.0.0.1:${bot.address().port}/send-offer`, body, SECRET)).status, 200);
+
+      let cancelled = 0;
+      steamOffer = { ...sentOffer(type, 'Active'), cancel(done) { cancelled++; done(null); } };
+      toLaravel.length = 0;
+      expire();
+      await settle();
+      assert.deepStrictEqual([cancelled, toLaravel], [1, []], type);
     }
   });
 }

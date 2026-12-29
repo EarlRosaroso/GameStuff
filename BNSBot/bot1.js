@@ -134,69 +134,9 @@ async function findUpdatedItem(oldItem, retries = 5, delay = 3000) {
   return null;
 }
 
-// ✅ DB Helper: get by assetid
-async function getDbItemByAssetId(assetid) {
-  const res = await fetch(`http://127.0.0.1:8000/api/bot/item-by-assetid/${assetid}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-// ✅ DB Helper: fallback get by classid+instanceid
-async function getDbItemByClassInstance(classid, instanceid) {
-  const res = await fetch(`http://127.0.0.1:8000/api/bot/item-by-class/${classid}/${instanceid}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-// ✅ Helper: Update DB for cancelled items
-async function markItemsCancelled(items, type, statusOverride = "cancelled") {
-  console.log("🛑 markItemsCancelled called with:", items.length, "items");
-  if (!items.length) return;
-
-  for (const item of items) {
-    try {
-      let dbItem;
-
-      // 🔎 Try lookup by assetid first
-      try {
-        dbItem = await getDbItemByAssetId(item.assetid);
-      } catch (e) {
-        console.warn(`⚠️ No DB item found for assetid ${item.assetid}, fallback to class+instance...`);
-        try {
-          dbItem = await getDbItemByClassInstance(item.classid, item.instanceid);
-        } catch (e2) {
-          console.error("❌ Still no DB item found, skipping cancelled update:", e2.message);
-          continue;
-        }
-      }
-
-      const payload = {
-        id: dbItem.id,
-        steam_asset_id: item.assetid,
-        context_id: item.contextid,
-        appid: item.appid,
-        status_override: statusOverride,
-        type,
-      };
-
-      const res = await fetch("http://127.0.0.1:8000/api/bot/update-status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const text = await res.text();
-      try {
-        const json = JSON.parse(text);
-        console.log("✅ Cancelled item updated:", json);
-      } catch {
-        console.warn("⚠️ Backend response not JSON. Raw:", text);
-      }
-    } catch (err) {
-      console.error("❌ Error updating cancelled item:", err);
-    }
-  }
-}
+// Every way a sent offer can end without a trade (InEscrow is not one: it can still complete)
+// Not InvalidItems: Steam can still turn it into Accepted, and by then the coins would be released
+const FAILED_STATES = ["Countered", "Expired", "Canceled", "Declined", "CanceledBySecondFactor"];
 
 // ✅ Offer State Change Handler
 manager.on("sentOfferChanged", async (offer, oldState) => {
@@ -223,18 +163,13 @@ manager.on("sentOfferChanged", async (offer, oldState) => {
         const isTradable = matchedItem?.tradable ?? false;
         const tradeLockExpiration = offerDetails.trade_lock_expiration_time;
 
-        let dbItem;
-        try {
-          dbItem = await getDbItemByAssetId(item.assetid);
-        } catch {
-          dbItem = await getDbItemByClassInstance(item.classid, item.instanceid);
-        }
-
         const payload = {
-          id: dbItem.id,
+          id: dbId,
           steam_asset_id: matchedItem?.assetid || item.assetid,
           context_id: item.contextid,
           appid: item.appid,
+          classid: item.classid, // a listing cancelled in the meantime has "_c" added to its ids
+          instanceid: item.instanceid,
           trade_locked_until: !isTradable
             ? matchedItem?.cache_expiration
               ? Math.floor(new Date(matchedItem.cache_expiration).getTime() / 1000)
@@ -248,7 +183,7 @@ manager.on("sentOfferChanged", async (offer, oldState) => {
         console.log("🔎 AssetID check:", {
           original: item.assetid,
           matched: matchedItem?.assetid,
-          dbId: dbItem.id
+          dbId
         });
 
         const res = await fetch("http://127.0.0.1:8000/api/bot/update-status", {
@@ -299,49 +234,27 @@ manager.on("sentOfferChanged", async (offer, oldState) => {
       }
     }
 
-    // --- Declined trade logic ---
-    else if (offer.state === TradeOfferManager.ETradeOfferState.Declined) {
-      console.log(`⚠ Trade offer declined [${type}]`);
+    // --- Failed trade logic ---
+    else if (FAILED_STATES.includes(TradeOfferManager.ETradeOfferState[offer.state])) {
+      console.log(`⚠ Trade offer ${TradeOfferManager.ETradeOfferState[offer.state]} [${type}]`);
 
-      const offerDetails = await new Promise((resolve, reject) => {
-        manager.getOffer(offer.id, (err, fullOffer) => (err ? reject(err) : resolve(fullOffer)));
+      const item = offer.itemsToGive[0] || offer.itemsToReceive[0];
+      const payload = {
+        id: dbId,
+        steam_asset_id: item.assetid,
+        context_id: item.contextid,
+        appid: item.appid,
+        status_override: type === "return" ? "holding" : "cancelled",
+        type,
+      };
+
+      const res = await fetch("http://127.0.0.1:8000/api/bot/update-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
 
-      const items = [...(offerDetails?.itemsToGive || []), ...(offerDetails?.itemsToReceive || [])];
-
-      if (type === "deposit") {
-        await markItemsCancelled(items, "deposit");
-      } else if (type === "buy") {
-        await markItemsCancelled(items, "buy", "cancelled");
-        console.log("ℹ️ Buy offer declined — bot status reverted to holding.");
-      } else if (type === "return") {
-        await markItemsCancelled(items, "return", "holding");
-        console.log("ℹ️ Return offer declined — item remains with bot.");
-      }
-
-      const steamId = offer.partner.getSteamID64();
-      const userId = steamIdToUserId[steamId];
-    }
-
-    // --- Canceled trade logic ---
-    else if (offer.state === TradeOfferManager.ETradeOfferState.Canceled) {
-      console.log(`⚠ Trade offer canceled [${type}]`);
-
-      const offerDetails = await new Promise((resolve, reject) => {
-        manager.getOffer(offer.id, (err, fullOffer) => (err ? reject(err) : resolve(fullOffer)));
-      });
-
-      const items = [...(offerDetails?.itemsToGive || []), ...(offerDetails?.itemsToReceive || [])];
-
-      if (type === "deposit") {
-        await markItemsCancelled(items, "deposit");
-      } else if (type === "buy") {
-        await markItemsCancelled(items, "buy", "cancelled");
-        console.log("ℹ️ Buy offer canceled — bot status reverted to holding.");
-      } else if (type === "return") {
-        await markItemsCancelled(items, "return", "holding");
-        console.log("ℹ️ Return offer canceled — item remains with bot.");
-      }
+      console.log(`[${type}] Backend updated:`, await res.text());
     }
   } catch (err) {
     console.error("❌ Error handling sentOfferChanged:", err);
@@ -429,7 +342,7 @@ function processQueue() {
     // 🔥 Schedule auto-cancel after 5 minutes
     const expireMs = 5 * 60 * 1000;
     setTimeout(() => {
-      manager.getOffer(offer.id, async (err, fullOffer) => {
+      manager.getOffer(offer.id, (err, fullOffer) => {
         if (err) {
           console.error(`❌ Error fetching offer ${offer.id} for expiry check:`, err);
           return;
@@ -437,30 +350,13 @@ function processQueue() {
 
         if (fullOffer.state === TradeOfferManager.ETradeOfferState.Active) {
           console.log(`⏰ Offer ${offer.id} expired after 5 min. Cancelling...`);
-          fullOffer.cancel(async (err) => {
+          fullOffer.cancel((err) => {
             if (err) {
               console.error(`❌ Failed to cancel expired offer ${offer.id}:`, err);
               return;
             }
+            // Not reported here: sentOfferChanged does it, and a second report could cancel a later purchase
             console.log(`🛑 Offer ${offer.id} successfully cancelled due to timeout.`);
-
-            // 🔗 Trigger DB + frontend updates
-            const items = [
-              ...(fullOffer.itemsToGive || []),
-              ...(fullOffer.itemsToReceive || []),
-            ];
-
-            if (type === "deposit") {
-              // Mark deposits as cancelled too
-              await markItemsCancelled(items, "deposit", "cancelled");
-              console.log("ℹ️ Deposit offer expired — items marked cancelled.");
-            } else if (type === "buy") {
-              await markItemsCancelled(items, "buy", "cancelled");
-              console.log("ℹ️ Buy offer expired — items marked cancelled.");
-            } else if (type === "return") {
-              await markItemsCancelled(items, "return", "holding");
-              console.log("ℹ️ Return offer expired — items remain with bot.");
-            }
           });
         }
       });
