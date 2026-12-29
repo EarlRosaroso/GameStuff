@@ -12,6 +12,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -77,6 +78,37 @@ class AccessControlTest extends CoinTestCase
             ->assertOk()->assertExactJson(['status' => 'accepted']);
         $this->getJson('/api/auction-bot/trade-status/db/' . $this->auction($seller)->id)
             ->assertOk()->assertExactJson(['status' => 'accepted']);
+    }
+
+    public function test_page_polling_does_not_use_up_the_requests_of_the_bots(): void
+    {
+        $seller = $this->user();
+        [$item, $auction] = [$this->marketItem($seller, 40), $this->auction($seller)];
+
+        foreach ([
+            ["/api/steam/trade-status/db/{$item->id}", '/api/bot/item-by-assetid/1', '/api/bot/update-status', $item],
+            ["/api/auction-bot/trade-status/db/{$auction->id}", '/api/auction-bot/item-by-assetid/1', '/api/auction-bot/update-status-auction', $auction],
+        ] as [$poll, $lookup, $report, $listing]) {
+            Cache::flush(); // both routes share one limit
+            config(['services.internal.token' => 'test-internal-token']);
+
+            for ($i = 0; $i < 60; $i++) {
+                $this->getJson($poll)->assertOk();
+            }
+            $this->getJson($poll)->assertStatus(429);
+
+            $this->getJson($lookup, ['X-Internal-Token' => 'test-internal-token'])->assertOk();
+            $this->botPost($report, ['id' => $listing->id, 'type' => 'return'])->assertOk();
+            $this->assertSame('returned', $listing->fresh()->bot_status);
+
+            $this->getJson($lookup)->assertStatus(429);
+            $this->getJson($lookup, ['X-Internal-Token' => 'wrong'])->assertStatus(429);
+            foreach (['', null] as $empty) {
+                config(['services.internal.token' => $empty]);
+                $this->getJson($lookup)->assertStatus(429);
+                $this->getJson($lookup, ['X-Internal-Token' => ''])->assertStatus(429);
+            }
+        }
     }
 
     public function test_offers_carry_the_token_and_the_deposit_is_set_by_the_server(): void
