@@ -82,7 +82,7 @@ async function renderList(name, rows) {
   return context;
 }
 
-for (const name of ['components/header', 'user/topup-page']) {
+for (const name of ['components/header-script', 'user/topup-page']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
       'auction_end', 'auction_end_seller', 'auction_purchase', 'system', 'something_else'];
