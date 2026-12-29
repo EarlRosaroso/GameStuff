@@ -184,14 +184,18 @@ class TopUpController extends Controller
                 ]);
             }
 
-            // Show processing page if payment is still pending
-            if ($paymentStatus === 'processing') {
+            // Show pending page if payment is still in progress
+            if (in_array($paymentStatus, ['processing', 'awaiting_next_action'], true)) {
                 return view('user.payment-pending');
             }
 
-            // If payment failed, redirect to failed page
-            return redirect()->route('topup.payment-failed')
-                ->with('error', 'Payment was not successful. Please try again.');
+            if ($paymentStatus === 'awaiting_payment_method') {
+                return redirect()->route('topup.payment-failed')
+                    ->with('error', 'Payment was not successful. Please try again.');
+            }
+
+            // Failed lookup or unrecognized status shouldn't claim the payment failed
+            return view('user.payment-pending', ['statusUnknown' => true]);
 
         } catch (\Exception $e) {
             Log::error('Payment success handling failed: ' . $e->getMessage());

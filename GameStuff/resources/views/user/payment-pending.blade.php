@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Payment Pending - GameStuff</title>
+    <title>{{ !empty($statusUnknown) ? 'Payment Status Unavailable' : 'Payment Pending' }} - GameStuff</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -408,8 +408,8 @@
         <div class="pending-card">
             <div class="header-section">
                 <div class="header-icon"><i class="fas fa-clock"></i></div>
-                <h1>Payment Pending</h1>
-                <p class="subtitle">We're waiting for your payment confirmation</p>
+                <h1>{{ !empty($statusUnknown) ? 'Unable to Check Payment' : 'Payment Pending' }}</h1>
+                <p class="subtitle">{{ !empty($statusUnknown) ? "We couldn't check your payment status yet" : "We're waiting for your payment confirmation" }}</p>
             </div>
 
             <!-- Progress indicator -->
@@ -426,14 +426,19 @@
                 </div>
                 <div class="status-amount">
                     <i class="fas fa-clock"></i>
-                    <span>Waiting for GCash Payment</span>
+                    <span>{{ !empty($statusUnknown) ? 'Status Unavailable' : 'Waiting for GCash Payment' }}</span>
                 </div>
             </div>
 
             <div class="info-section">
                 <h3>What's happening?</h3>
-                <p>We've received your payment request but haven't received confirmation from GCash yet.</p>
-                <p>This usually takes 1-2 minutes. Please check your GCash app to complete the payment.</p>
+                @if (!empty($statusUnknown))
+                    <p>We couldn't check your payment status yet. Your payment may still go through.</p>
+                    <p>Please don't pay again until you click Check Status to verify.</p>
+                @else
+                    <p>We've received your payment request but haven't received confirmation from GCash yet.</p>
+                    <p>This usually takes 1-2 minutes. Please check your GCash app to complete the payment.</p>
+                @endif
             </div>
 
             <div class="button-group">

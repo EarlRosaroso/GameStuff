@@ -185,14 +185,46 @@ class TopUpTest extends CoinTestCase
         $user = $this->user(5);
         $topUp = $this->pendingTopUp($user);
 
-        foreach (['processing', 'awaiting_payment_method'] as $status) {
+        foreach (['processing', 'awaiting_next_action', 'awaiting_payment_method'] as $status) {
             $this->fakePayMongo(['attributes' => ['status' => $status]]);
 
             $response = $this->actingAs($user)->get("/topup/payment-success/{$topUp->id}");
 
-            $status === 'processing'
-                ? $response->assertOk()->assertViewIs('user.payment-pending')
-                : $response->assertRedirect(route('topup.payment-failed'));
+            $status === 'awaiting_payment_method'
+                ? $response->assertRedirect(route('topup.payment-failed'))
+                : $response->assertOk()->assertViewIs('user.payment-pending')->assertSee('Waiting for GCash Payment');
+            $this->assertCoins($user, 5, 0);
+            $this->assertTrue($topUp->fresh()->isPending());
+        }
+    }
+
+    public function test_return_page_does_not_say_payment_failed_when_status_cannot_be_checked(): void
+    {
+        $user = $this->user(5);
+        $topUp = $this->pendingTopUp($user);
+
+        $cases = [
+            [], // empty MockHandler: PayMongo call throws, verifyPaymentStatus returns 'unknown'
+            [['attributes' => []]],
+            [['attributes' => ['status' => 'some_new_status']]],
+        ];
+
+        foreach ($cases as $answers) {
+            $this->fakePayMongo(...$answers);
+
+            $response = $this->actingAs($user)->get("/topup/payment-success/{$topUp->id}");
+
+            $response->assertOk()
+                ->assertViewIs('user.payment-pending')
+                ->assertViewHas('statusUnknown', true)
+                ->assertSee('Unable to Check Payment')
+                ->assertSee("We couldn't check your payment status yet.", false)
+                ->assertSee('Check Status')
+                ->assertSee('window.location.reload()', false);
+
+            $body = strtolower($response->getContent());
+            $this->assertStringNotContainsString('failed', $body);
+            $this->assertStringNotContainsString('not charged', $body);
             $this->assertCoins($user, 5, 0);
             $this->assertTrue($topUp->fresh()->isPending());
         }
