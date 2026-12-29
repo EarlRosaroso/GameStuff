@@ -16,6 +16,7 @@ use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use LightOpenID;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\Mailer\Exception\TransportException;
 
 class LoginSecurityTest extends CoinTestCase
 {
@@ -84,8 +85,25 @@ class LoginSecurityTest extends CoinTestCase
 
     private function breakMail(): void
     {
-        config(['mail.mailers.array' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 1]]);
+        Mail::extend('broken', fn () => throw new TransportException('mail server is down'));
+        config(['mail.mailers.array' => ['transport' => 'broken']]);
         Mail::purge('array');
+    }
+
+    /** Without a sent code, the 2FA page still opens and a recovery code signs in */
+    private function assertRecoveryWithoutEmail(TestResponse $response, User $user, string $error): void
+    {
+        $response->assertRedirect(route('2fa.verify'))->assertSessionHas('error', $error)->assertSessionMissing('status');
+        $this->get('/2fa/verify')->assertOk()->assertSee('No code was sent')->assertDontSee("We've sent", false);
+        $this->assertGuest();
+
+        $user->fresh()->update(['two_factor_recovery_codes' => ['Aaaaaaaaaa-1111111111']]);
+        $code = Cache::get("code:login:{$user->id}")['code'];
+        $this->post('/2fa/verify', ['code' => $this->wrong($code)])->assertSessionHasErrors('code');
+        $this->recover('Wrongwrong-0000000000')->assertSessionHasErrors('recovery_code');
+        $this->assertGuest();
+        $this->recover('Aaaaaaaaaa-1111111111')->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
     }
 
     private function assertCodeNotLogged(string $code): void
@@ -220,8 +238,9 @@ class LoginSecurityTest extends CoinTestCase
 
         $this->postJson('/2fa/resend')->assertStatus(429)->assertJson(['success' => false]);
         $this->newSession();
-        $this->login($user)->assertRedirect(route('login'))->assertSessionHas('error');
+        $response = $this->login($user);
         $this->assertCount(5, $this->mails());
+        $this->assertRecoveryWithoutEmail($response, $user, 'No code was sent: too many were requested. Use a recovery code or try again in 15 minutes.');
     }
 
     public function test_one_code_never_gets_more_than_five_guesses(): void
@@ -280,10 +299,10 @@ class LoginSecurityTest extends CoinTestCase
         config(['app.debug' => true]); // debug mode alone must not show codes
         $user = $this->user2fa();
 
-        $response = $this->login($user)->assertRedirect(route('login'));
-        $this->assertGuest();
+        $response = $this->login($user);
         $this->assertDoesNotMatchRegularExpression('/\d{6}/', session('error'));
-        $this->get('/2fa/verify')->assertRedirect(route('login'));
+        $this->assertRecoveryWithoutEmail($response, $user, 'No code was sent. Use a recovery code or try again later.');
+        $this->newSession();
 
         // Only a local environment shows the code on screen
         $this->app['env'] = 'local';
@@ -294,6 +313,21 @@ class LoginSecurityTest extends CoinTestCase
         $this->post('/2fa/verify', ['code' => $match[0]]);
         $this->assertAuthenticatedAs($user);
         $this->assertCodeNotLogged($match[0]);
+    }
+
+    public function test_steam_and_password_reset_logins_reach_2fa_without_an_email(): void
+    {
+        $this->fakeSteam();
+        $user = $this->user2fa();
+        $user->update(['steam_id' => '76500000000000012']);
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+        $reset = $this->code();
+        $this->breakMail();
+        $error = 'No code was sent. Use a recovery code or try again later.';
+
+        $this->assertRecoveryWithoutEmail($this->post('/forgot-password/verify-code', ['code' => $reset]), $user, $error);
+        $this->newSession();
+        $this->assertRecoveryWithoutEmail($this->steamCallback($this->startSteamLogin(), $user->steam_id), $user, $error);
     }
 
     public function test_enabling_and_regenerating_save_the_recovery_codes(): void

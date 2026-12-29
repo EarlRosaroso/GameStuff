@@ -98,17 +98,13 @@ class LoginController extends Controller
     {
         [$sent, $message] = $this->sendTwoFactorCode($user);
 
-        if (!$sent) {
-            return redirect()->route('login')->with('error', $message);
-        }
-
         // Store user ID in session for 2FA verification
         $request->session()->put([
             '2fa_user_id' => $user->id,
             '2fa_remember' => $request->filled('remember'),
         ]);
 
-        return redirect()->route('2fa.verify')->with('status', $message);
+        return redirect()->route('2fa.verify')->with($sent ? 'status' : 'error', $message);
     }
 
     /**
@@ -119,7 +115,7 @@ class LoginController extends Controller
         $code = OneTimeCode::issue("login:{$user->id}");
 
         if (!$code) {
-            return [false, OneTimeCode::THROTTLED];
+            return [false, 'No code was sent: too many were requested. Use a recovery code or try again in 15 minutes.'];
         }
 
         try {
@@ -142,7 +138,7 @@ class LoginController extends Controller
                 return [true, 'Development mode: email failed, your verification code is ' . $code];
             }
 
-            return [false, 'We could not send your verification code. Please try again later.'];
+            return [false, 'No code was sent. Use a recovery code or try again later.'];
         }
     }
 
