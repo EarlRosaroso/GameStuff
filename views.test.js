@@ -337,6 +337,7 @@ test('auth/2fa-verify: resending a code', async () => {
     resendButton: button, resendStatus: status, resendError: problem, verifyForm: { elements: { _token: { value: 'token' } } },
     localStorage: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = String(value); } }, console: { error() {} },
   });
+  context.lastResend = 0;
   const source = view('auth/2fa-verify').replace("{{ route('2fa.resend') }}", '/2fa/resend');
   vm.runInContext(block(source, 'function continueCountdown') + block(source, 'async function resendCode'), context);
   context.now = 1000000;
@@ -368,6 +369,21 @@ test('auth/2fa-verify: resending a code', async () => {
   context.now += 20000; // a reload continues the countdown
   context.continueCountdown();
   assert.strictEqual(button.textContent, 'Resend in 40s');
+});
+
+for (const [name, storage] of [['blocks storage', () => { throw new Error('blocked'); }],
+  ['has no room left', () => ({ getItem: () => null, setItem() { throw new Error('full'); } })]]) test(`auth/2fa-verify: works when the browser ${name}`, async () => {
+  const { context } = signInPage([], { code: /^\d{6}$/, recovery_code: /\S/ }, { verifyForm: { elements: { _token: { value: 'token' } } } });
+  Object.defineProperty(context, 'localStorage', { get: storage });
+  Object.assign(context, { now: 1000000, console: { error() {} }, fetch: async () => ({ json: async () => ({ success: true }) }) });
+  scripts('auth/2fa-verify').forEach((source) => vm.runInContext(source, context));
+  const get = context.document.getElementById;
+
+  assert.strictEqual(typeof get('backToLogin').click, 'function'); // the script ran to its end
+  assert.strictEqual(get('resendButton').disabled, false);
+  await get('resendButton').click();
+  assert.deepStrictEqual([get('resendStatus').textContent, get('resendError').textContent], ['New verification code sent!', '']);
+  assert.deepStrictEqual([get('resendButton').disabled, get('resendButton').textContent], [true, 'Resend in 60s']);
 });
 
 test('auth/2fa-verify: only the visible field is enabled', () => {

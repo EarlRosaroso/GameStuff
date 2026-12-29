@@ -84,8 +84,13 @@
         showRecovery(!recoveryGroup.hidden);
 
         // Kept in the browser, so that a reload does not end the countdown
+        let lastResend = 0;
+
         function continueCountdown() {
-            waitToResend(resendButton, Number(localStorage.getItem('2fa_last_resend')) + 60000);
+            try {
+                lastResend = Math.max(lastResend, Number(localStorage.getItem('2fa_last_resend')));
+            } catch { /* storage is blocked: only a reload ends the countdown */ }
+            waitToResend(resendButton, lastResend + 60000);
         }
 
         async function resendCode() {
@@ -99,8 +104,11 @@
                 });
                 const data = await response.json();
                 if (data.success) {
-                    localStorage.setItem('2fa_last_resend', Date.now());
                     resendStatus.textContent = 'New verification code sent!';
+                    lastResend = Date.now();
+                    try {
+                        localStorage.setItem('2fa_last_resend', lastResend);
+                    } catch { /* storage is blocked, but the code was sent */ }
                 } else {
                     // Only our own refusals have success: false; other errors are not written for users
                     resendError.textContent = data.success === false ? data.message : 'Failed to resend code. Please try again.';

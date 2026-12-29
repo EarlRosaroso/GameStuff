@@ -35,7 +35,7 @@ class SignInPagesTest extends CoinTestCase
 
         // Every field has a label, and every message that a field names exists
         preg_match_all('/<input type="(?:text|email|password)"[^>]*?\bid="(\w+)"[^>]*?aria-describedby="([^"]+)"/s', $html, $fields, PREG_SET_ORDER);
-        $this->assertNotEmpty($fields);
+        $this->assertSame(preg_match_all('/<input\b(?![^>]*type="(?:hidden|checkbox)")/', $html), count($fields), "$url: a field was not checked");
         foreach ($fields as [, $id, $messages]) {
             $this->assertStringContainsString("for=\"$id\"", $html);
             $this->assertStringContainsString("id=\"{$id}Error\"", $html);
@@ -175,5 +175,10 @@ class SignInPagesTest extends CoinTestCase
             ->assertSee('<strong>j*****e@example.com</strong>', false)->assertDontSee('<strong>jane.doe', false)->assertDontSee('Date.now() + 60000', false);
         $this->withSession(['status' => 'A new verification code was sent to your email.'])->get('/account/verify')
             ->assertSee('Date.now() + 60000', false);
+
+        foreach (['j@example.com' => 'j*****@example.com', '"john@doe"@example.com' => '"*****"@example.com'] as $email => $masked) {
+            $user->update(['email' => $email]);
+            $this->get('/account/verify')->assertSee('<strong>' . e($masked) . '</strong>', false);
+        }
     }
 }
