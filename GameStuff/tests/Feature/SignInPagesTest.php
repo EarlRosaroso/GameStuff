@@ -176,7 +176,7 @@ class SignInPagesTest extends CoinTestCase
         $this->withSession(['status' => 'A new verification code was sent to your email.'])->get('/account/verify')
             ->assertSee('Date.now() + 60000', false);
 
-        foreach (['j@example.com' => 'j*****@example.com', '"john@doe"@example.com' => '"*****"@example.com'] as $email => $masked) {
+        foreach (['j@example.com' => 'j*****@example.com', 'élodie@example.com' => 'é*****e@example.com', '"john@doe"@example.com' => '"*****"@example.com'] as $email => $masked) {
             $user->update(['email' => $email]);
             $this->get('/account/verify')->assertSee('<strong>' . e($masked) . '</strong>', false);
         }

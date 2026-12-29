@@ -15,7 +15,7 @@
 
         <p>Confirm your request to change your <strong>{{ $changeType }}</strong>.</p>
         {{-- Mask the email like j*****e@gmail.com --}}
-        <p>We've sent a 6-digit code to your current email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/', '$1*****$3', $email) }}</strong></p>
+        <p>We've sent a 6-digit code to your current email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/u', '$1*****$3', $email) }}</strong></p>
 
         <form class="panel" method="POST" action="{{ route('account.verify.submit') }}" novalidate>
             @csrf
