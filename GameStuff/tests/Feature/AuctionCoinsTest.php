@@ -443,4 +443,31 @@ class AuctionCoinsTest extends CoinTestCase
         $this->bid($b, $item, 50)->assertOk();
         $this->assertCoins($a, 100, 0);
     }
+
+    public function test_a_new_starting_bid_counts_for_the_first_bid_and_is_refused_after_it(): void
+    {
+        $seller = $this->user();
+        $bidder = $this->user(1000);
+        $item = $this->auction($seller);
+        $change = fn ($bid) => $this->actingAs($seller)->from('/user/auction-listings')
+            ->put(route('user.auction-listings.update-starting-bid', $item->id), ['starting_bid' => $bid]);
+
+        $change(500)->assertSessionHas('success');
+        $this->bid($bidder, $item, 11)->assertStatus(422);
+        $this->bid($bidder, $item, 501)->assertOk();
+
+        $change(20)->assertSessionHas('error');
+        $this->assertEquals([500, 501], [$item->fresh()->starting_bid, $item->fresh()->current_bid]);
+    }
+
+    public function test_the_sale_notification_links_to_the_auction(): void
+    {
+        $seller = $this->user();
+        $item = $this->auction($seller, ['buyout_price' => 100]);
+        $this->bid($this->user(100), $item, 100)->assertOk();
+        $this->botPost('/api/auction-bot/update-status-auction', ['id' => $item->id, 'type' => 'buy'])->assertOk();
+
+        $sale = collect($this->actingAs($seller)->getJson('/api/notifications')->json())->firstWhere('type', 'auction_purchase');
+        $this->assertSame($item->id, $sale['item_id']);
+    }
 }

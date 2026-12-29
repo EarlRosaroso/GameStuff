@@ -83,25 +83,9 @@ class DashboardController extends Controller
                     }
                 }
 
-                // 2. Fetch DB Items based on collected IDs
-                $dbItems = collect();
-                
-                // Fetch market items (MarketItem model)
-                if (!empty($marketItemIds)) {
-                    $marketItems = MarketItem::with('user')
-                        ->whereIn('id', array_unique($marketItemIds))
-                        ->get();
-                    $dbItems = $dbItems->concat($marketItems);
-                }
-                
-                // Fetch auction items (AuctionItem model)
-                if (!empty($auctionItemIds)) {
-                    $auctionItems = AuctionItem::with('user')
-                        ->whereIn('id', array_unique($auctionItemIds))
-                        ->get();
-                    $dbItems = $dbItems->concat($auctionItems);
-                }
-
+                // 2. Pick from the listed items: the file can name items that were sold or returned since
+                $dbItems = $ListedItems->whereIn('id', $marketItemIds)
+                    ->concat($AuctionItems->whereIn('id', $auctionItemIds));
 
                 // 3. Augment DB items with AI metadata and sort
                 $RecommendedItems = $dbItems

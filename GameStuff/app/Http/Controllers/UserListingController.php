@@ -164,8 +164,19 @@ class UserListingController extends Controller
             }
 
             // ✅ Allow updating even if listing_status = false (inactive)
-            $item->starting_bid = (int) $validated['starting_bid'];
-            $item->save();
+            // Bids are compared with current_bid. Checked in the update so a bid cannot slip in
+            AuctionItem::where('id', $item->id)->whereNull('highest_bidder_id')->update([
+                'starting_bid' => (int) $validated['starting_bid'],
+                'current_bid'  => (int) $validated['starting_bid'],
+            ]);
+            $item->refresh();
+
+            if ((int) $item->starting_bid !== (int) $validated['starting_bid']) {
+                if ($request->ajax()) {
+                    return response()->json(['success' => false, 'message' => 'Cannot change starting bid after a bid was placed.'], 400);
+                }
+                return back()->with('error', 'Cannot change starting bid after a bid was placed.');
+            }
 
             if ($request->ajax()) {
                 return response()->json([
