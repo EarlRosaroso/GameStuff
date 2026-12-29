@@ -148,4 +148,19 @@ class MarketCoinsTest extends CoinTestCase
         $this->assertCoins($buyer, 10, 0);
         $this->assertCoins($seller, 40, 0);
     }
+
+    public function test_deposit_stores_the_trade_lock_as_the_same_moment(): void
+    {
+        $this->freezeSecond();
+        $sent = now()->addDays(3)->timestamp;
+
+        foreach ([[$sent, $sent], [null, now()->addDays(7)->timestamp]] as [$lock, $expected]) {
+            $item = $this->marketItem($this->user(), 40);
+            $this->botPost('/api/bot/update-status', [
+                'id' => $item->id, 'type' => 'deposit', 'trade_locked_until' => $lock,
+                'steam_asset_id' => '10', 'context_id' => '2', 'appid' => 730,
+            ])->assertOk()->assertJsonPath('data.trade_locked_until', $expected);
+            $this->assertSame($expected, $item->fresh()->trade_locked_until->timestamp);
+        }
+    }
 }
