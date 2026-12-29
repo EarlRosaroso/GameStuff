@@ -292,7 +292,7 @@ for (const [file, port, report] of [
     for (const [replies, tries, updated, gaveUp] of [
       [[429, 200], 2, 1, 0],
       [Array(20).fill(429), 6, 0, 1],
-      [[500, 200], 1, 1, 0],
+      [[500, 200], 1, 0, 0],
       [[new Error('connect ECONNREFUSED'), 200], 1, 0, 0],
     ]) {
       waited = toLaravel.length = 0;
@@ -310,6 +310,7 @@ for (const [file, port, report] of [
         assert.strictEqual(body, toLaravel[0][3]);
       }
       assert.deepStrictEqual([printed(log, 'Backend updated'), printed(error, 'Gave up')], [updated, gaveUp], String(replies));
+      assert.strictEqual(printed(error, 'Error handling sentOfferChanged'), updated ? 0 : 1, String(replies)); // a failed report is logged as one
       if (gaveUp) assert.ok(waited > 60000, 'longer than the one-minute limit'); else assert.strictEqual(waited > 0, tries > 1);
     }
   });
