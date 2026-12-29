@@ -56,10 +56,10 @@ class MarketBotController extends Controller
                 $instanceid   = $data['instanceid'] ?? $item->instanceid;
                 $appid        = $data['appid'] ?? $item->appid;
 
-                // Determine trade lock time
+                // Determine trade lock time (in the app timezone, because the column stores no timezone)
                 $parsedLockTime = $request->filled('trade_locked_until')
-                    ? Carbon::createFromTimestamp($request->trade_locked_until)->setTimezone('UTC')
-                    : Carbon::now('UTC')->addDays(7);
+                    ? Carbon::createFromTimestamp($request->trade_locked_until, config('app.timezone'))
+                    : Carbon::now()->addDays(7);
 
                 // Set bot status
                 $item->bot_status = $data['status_override'] ?? 'holding';
