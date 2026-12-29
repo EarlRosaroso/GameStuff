@@ -136,6 +136,45 @@ test('admin/dashboard: reports, loaded and live', async () => {
   }
 });
 
+test('user/inventory: messages of the server are shown as plain text', () => {
+  const writes = [];
+  const listingErrors = {
+    textContent: '', scrollIntoView() {},
+    set innerHTML(html) { writes.push(html); },
+    insertAdjacentHTML(_, html) { writes.push(html); },
+  };
+  const context = vm.createContext({ listingErrors, messages: HOSTILE });
+  vm.runInContext(`${block(view('user/inventory'), 'function showErrors')};showErrors(messages)`, context);
+  assert.strictEqual(listingErrors.textContent, HOSTILE.join('\n'));
+  assert.deepStrictEqual(writes, []);
+});
+
+test('user-listings: relisting uses the starting bid that was just saved', async () => {
+  const relistButton = {
+    ...element(), dataset: { itemId: '7', itemName: 'AK-47', startingBid: '100' },
+    setAttribute(name, value) { if (name === 'data-starting-bid') this.dataset.startingBid = String(value); },
+  };
+  const price = element();
+  const card = { querySelector: (selector) => ({ '.listing-price': price, '.open-relist-modal': relistButton })[selector] };
+  const form = { ...element(), querySelector: () => ({ disabled: false }), closest: () => card };
+  const relistForm = { elements: { item_id: {}, starting_bid: {}, end_time: {} } };
+  const context = vm.createContext({
+    relistForm, relistModal: { showModal() {} }, showResult() {}, send: async () => ({ data: { starting_bid: 4321 } }),
+    document: { getElementById: element, querySelectorAll: (selector) => ({ '.price-form': [form], '.open-relist-modal': [relistButton] })[selector] },
+  });
+  const source = view('components/user-listings').replaceAll('{{ $field }}', 'starting_bid').replace(/{{ now.*?}}/, '0');
+  for (const selector of ['.price-form', '.open-relist-modal']) {
+    vm.runInContext(`${block(source, `document.querySelectorAll('${selector}')`)}));`, context);
+  }
+
+  await form.submit({ preventDefault() {} });
+  relistButton.click();
+  assert.strictEqual(price.textContent, '4,321');
+  assert.strictEqual(relistForm.action, '/user/auction/relist/7');
+  assert.strictEqual(relistForm.elements.item_id.value, '7');
+  assert.strictEqual(relistForm.elements.starting_bid.value, '4321');
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
 const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
 const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
@@ -152,8 +191,6 @@ const expressions = [
   ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
   ['user/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 1],
   ['user/dashboard', "$('#results').append", (v) => ({ parts: [v] }), 2],
-  ['user/inventory', 'errorDiv.innerHTML = ', (v) => ({ error: { message: v }, url: '#' }), 1],
-  ['user/inventory', 'errorEl.innerHTML = ', (v) => ({ messages: [], serverMessages: [v] }), 3],
 ];
 for (const [name, before, scope, count] of expressions) {
   test(`${name}: ${before.trim()}`, () => {
