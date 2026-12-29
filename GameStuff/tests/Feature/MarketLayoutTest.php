@@ -75,4 +75,27 @@ class MarketLayoutTest extends CoinTestCase
             ->assertSee('onclick="showSteamLoginModal(); return false"', false)
             ->assertSee('id="steamLoginModal"', false);
     }
+
+    public function test_only_items_on_the_market_are_recommended(): void
+    {
+        $recommended = json_decode(file_get_contents(base_path('python/recommended_items.json')), true)['recommended_heroes'];
+        $id = collect($recommended)->pluck('recommendedItemsList')->flatten(1)->firstWhere('type', 'market')['item_id'];
+        $item = $this->marketItem($this->user(), 10);
+        $item->forceFill(['id' => $id, 'trade_locked_until' => now()->subDay()])->save();
+        $shown = fn () => $this->actingAs($this->user())->get('/user/dashboard')->assertOk()->viewData('RecommendedItems')->pluck('id')->all();
+
+        $this->assertSame([(int) $id], $shown());
+
+        $item->update(['bot_status' => 'delivered']);
+        $this->assertSame([], $shown());
+    }
+
+    public function test_the_sale_notification_opens_the_market_history(): void
+    {
+        $user = $this->user();
+        preg_match('/<a href="([^"]+)" class="notif-link" data-type="purchase"/', $this->actingAs($user)->get('/user/dashboard')->getContent(), $link);
+
+        $this->get($link[1])->assertOk()->assertViewIs('user.market-history');
+        $this->get('/market-listings/market-history')->assertRedirect(route('user.dashboard')); // used a model that does not exist
+    }
 }

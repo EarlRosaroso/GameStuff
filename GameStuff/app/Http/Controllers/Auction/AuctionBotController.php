@@ -122,6 +122,7 @@ class AuctionBotController extends Controller
                                 'buyer_id' => $buyer->id,
                                 'buyer_username' => $buyer->username,
                                 'item_name' => $item->name,
+                                'item_id' => $item->id,
                                 'price' => $price,
                                 'message' => "Your auction item \"{$item->name}\" was purchased by {$buyer->username} for {$price} GSCoins.",
                             ],

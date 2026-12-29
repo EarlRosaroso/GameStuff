@@ -51,11 +51,11 @@ class UnbanExpiredUsers extends Command
                 'mute_ends_at' => null,
             ]);
             
-            // ⭐ Send Mute Lifted Email
+            // ⭐ Send Mute Lifted Email. A refused address must not keep the other users banned
             $body = "Your account mute has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour communication privileges have been restored.";
-            Mail::raw($body, function ($message) use ($user) {
+            rescue(fn () => Mail::raw($body, function ($message) use ($user) {
                 $message->to($user->email)->subject('Account Notification: Mute Ban Lifted');
-            });
+            }));
             
             $this->line("✅ Mute lifted for User ID: {$user->id} ({$user->name})");
             $unbannedCount++;
@@ -82,9 +82,9 @@ class UnbanExpiredUsers extends Command
             
             // ⭐ Send Trade Ban Lifted Email
             $body = "Your trade ban has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour trading privileges have been restored.";
-            Mail::raw($body, function ($message) use ($user) {
+            rescue(fn () => Mail::raw($body, function ($message) use ($user) {
                 $message->to($user->email)->subject('Account Notification: Trade Ban Lifted');
-            });
+            }));
             
             $this->line("✅ Trade ban lifted for User ID: {$user->id} ({$user->name})");
             $unbannedCount++;

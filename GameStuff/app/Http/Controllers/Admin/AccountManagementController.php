@@ -97,11 +97,11 @@ class AccountManagementController extends Controller
             $subject = 'Account Action Notification: Ban Applied';
             $body = implode("\n\n", $emailContent); // Join all ban messages
 
-            // Send raw text email
-            Mail::raw($body, function ($message) use ($user, $subject) {
+            // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged
+            rescue(fn () => Mail::raw($body, function ($message) use ($user, $subject) {
                 $message->to($user->email)
                         ->subject($subject);
-            });
+            }));
         }
         // ⭐ END EMAIL LOGIC
 
@@ -146,11 +146,11 @@ class AccountManagementController extends Controller
             $subject = 'Account Action Notification: Ban Reversed';
             $body = implode("\n\n", $emailContent); // Join all reversal messages
 
-            // Send raw text email
-            Mail::raw($body, function ($message) use ($user, $subject) {
+            // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged
+            rescue(fn () => Mail::raw($body, function ($message) use ($user, $subject) {
                 $message->to($user->email)
                         ->subject($subject);
-            });
+            }));
         }
         // ⭐ END EMAIL LOGIC
 

@@ -8,7 +8,7 @@ use App\Http\Controllers\{
     SteamInventoryController, Market\MarketItemController, Market\MarketBuyController, 
     Market\MarketReturnController, AccountController, MessageController, 
     MessageApiController, NotificationController, UserListingController, 
-    GuestDashboardController, UserListingHistoryController, TwoFactorController, 
+    GuestDashboardController, TwoFactorController,
     ReportController, Auction\AuctionItemController, Auction\AuctionBidController, 
     MarketController, Auction\AuctionReturnController,
     Auction\AuctionAcceptController, Admin\AccountManagementController,
@@ -184,7 +184,6 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::prefix('/market-listings')->group(function () {
         Route::get('/', [UserListingController::class, 'showMarketListings'])->name('user.market-listings');
         Route::put('/{id}/update-price', [UserListingController::class, 'updatePrice'])->name('user.market-listings.update-price');
-        Route::get('/market-history', [UserListingHistoryController::class, 'marketHistory'])->name('user.market-history');
     });
 
     // User Auction Listings

@@ -108,7 +108,7 @@
                     const message = n.message == null ? `Your item "${itemName}" has been purchased by ${buyerUsername} for ${price} GSCoins.` : getValue('message');
 
                     content = `
-                        <a href="/market-history" class="notif-link" data-type="purchase" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/market/history" class="notif-link" data-type="purchase" style="text-decoration: none; color: inherit; display: block;">
                             <div class="notification-type purchase">PURCHASE • NEW</div>
                             <div class="notification-content">
                                 ${message}
