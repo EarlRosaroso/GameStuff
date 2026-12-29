@@ -1,5 +1,8 @@
 <x-layout title="GameStuff - Market" search>
     <h1>Market</h1>
+    @if (session('error'))
+        <p class="notice error" role="alert">{{ session('error') }}</p>
+    @endif
 
     <div class="nav-row">
         <a class="nav-btn" id="listed-button" href="#listed" aria-current="page">Market items</a>

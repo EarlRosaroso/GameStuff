@@ -13,6 +13,8 @@ class GuestDashboardController extends Controller
     {
         // 🔒 If user is logged in, send them to the proper dashboard
         if (auth()->check()) {
+            session()->reflash(); // or a message for this page is lost
+
             return redirect()->route('user.dashboard');
         }
 

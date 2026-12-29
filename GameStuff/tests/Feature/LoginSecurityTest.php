@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use ErrorException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\Assert;
 class LoginSecurityTest extends CoinTestCase
 {
     private array $logs = [];
+    private ?string $steamDown = null; // 'check' or 'library', the request that fails
 
     protected function setUp(): void
     {
@@ -633,14 +635,20 @@ class LoginSecurityTest extends CoinTestCase
     {
         $_SERVER['REQUEST_URI'] = '/';
         $_SERVER['REQUEST_METHOD'] = 'GET';
-        $this->app->bindIf(LightOpenID::class, fn ($app, $params) => tap(new class($params['host'], $answer) extends LightOpenID {
-            public function __construct($host, private string $answer)
+        Http::fake(['https://steamcommunity.com/openid' => function ($request, $options) {
+            Assert::assertSame(5, $options['timeout']);
+
+            return $this->steamDown === 'check' ? throw new ConnectionException('check timed out') : Http::response();
+        }]);
+        $this->app->bindIf(LightOpenID::class, fn ($app, $params) => tap(new class($params['host'], $answer, $this->steamDown === 'library') extends LightOpenID {
+            public function __construct($host, private string $answer, private bool $down)
             {
                 parent::__construct($host);
             }
 
             public function discover($url)
             {
+                $this->down && throw new ErrorException('library could not connect');
                 Assert::assertTrue($this->verify_peer);
                 Assert::assertSame(ini_get('openssl.cafile') ?: null, $this->cainfo);
                 if (!str_starts_with($url, 'https://steamcommunity.com/openid')) {
@@ -729,6 +737,7 @@ class LoginSecurityTest extends CoinTestCase
         $this->steamCallback($own, '76500000000000008')->assertRedirect(route('user.dashboard'));
         $this->assertSame('76500000000000008', $victim->fresh()->steam_id);
         $this->steamCallback($own, '76500000000000008')->assertRedirect('/'); // works once
+        Http::assertSentCount(4); // three starts and the one good callback
     }
 
     public function test_steam_login_rejects_a_forged_identity(): void
@@ -761,6 +770,8 @@ class LoginSecurityTest extends CoinTestCase
         $attack($this->user());
         $this->user()->update(['steam_id' => $steamId]);
         $attack(null);
+        Http::assertSentCount(3 * count($forged)); // only the starts
+        $this->assertSame([], $this->logs);
     }
 
     public function test_steam_login_needs_the_confirmation_of_steam(): void
@@ -772,6 +783,49 @@ class LoginSecurityTest extends CoinTestCase
         $this->steamCallback($this->startSteamLogin(), $user->steam_id)
             ->assertRedirect('/')->assertSessionHas('error', 'Steam login failed.');
         $this->assertGuest();
+        $this->assertSame([], $this->logs);
+    }
+
+    private function assertSteamFailed(TestResponse $page, string $cause, ?User $visitor): void
+    {
+        $page->assertOk()->assertSee('<p class="notice error" role="alert">Steam login failed.</p>', false);
+        $this->assertCount(1, $this->logs);
+        $this->assertStringContainsString($cause, $this->logs[0]);
+        $visitor ? $this->assertSame($visitor->steam_id, $visitor->fresh()->steam_id) : $this->assertGuest();
+        $this->logs = [];
+    }
+
+    public function test_a_malformed_steam_answer_shows_a_message(): void
+    {
+        $this->fakeSteam();
+
+        foreach ([null, $this->user()] as $visitor) {
+            foreach (['Undefined array key' => null, 'explode()' => ['claimed_id']] as $cause => $signed) {
+                $this->newSession();
+                $visitor && $this->actingAs($visitor);
+                $returnTo = $this->startSteamLogin();
+                $page = $this->followingRedirects()->steamCallback($returnTo, '76500000000000010', ['openid.signed' => $signed]);
+                $this->assertSteamFailed($page, $cause, $visitor);
+            }
+        }
+    }
+
+    public function test_unreachable_steam_shows_a_message(): void
+    {
+        $this->fakeSteam();
+
+        foreach ([null, $this->user()] as $visitor) {
+            foreach (['check' => 'check timed out', 'library' => 'library could not connect'] as $down => $cause) {
+                $this->newSession();
+                $visitor && $this->actingAs($visitor);
+                $returnTo = $this->startSteamLogin();
+
+                $this->steamDown = $down;
+                $this->assertSteamFailed($this->followingRedirects()->steamCallback($returnTo, '76500000000000010'), $cause, $visitor);
+                $this->assertSteamFailed($this->followingRedirects()->get('/auth/steam'), $cause, $visitor);
+                $this->steamDown = null;
+            }
+        }
     }
 
     public function test_returning_steam_user_is_logged_in_to_the_same_account(): void

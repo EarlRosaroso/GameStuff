@@ -21,7 +21,9 @@ class SteamLoginController extends Controller
         $openid = $this->openId($state);
         $openid->identity = 'https://steamcommunity.com/openid';
 
-        return redirect($openid->authUrl());
+        $url = $this->askSteam(fn () => $openid->authUrl());
+
+        return $url ? redirect($url) : redirect('/')->with('error', 'Steam login failed.');
     }
 
     // In SteamLoginController, update the handleSteamCallback method:
@@ -42,7 +44,7 @@ class SteamLoginController extends Controller
 
         // validate() asks the server named in this value, so it must be Steam's; $request has a trimmed copy
         $claimedId = $openid->data['openid_claimed_id'] ?? null;
-        if (is_string($claimedId) && preg_match('~^https://steamcommunity\.com/openid/id/(\d+)\z~', $claimedId, $matches) && $openid->validate()) {
+        if (is_string($claimedId) && preg_match('~^https://steamcommunity\.com/openid/id/(\d+)\z~', $claimedId, $matches) && $this->askSteam(fn () => $openid->validate())) {
             $steamId = $matches[1];
 
             // Check if Steam ID is already linked to another user
@@ -107,6 +109,20 @@ class SteamLoginController extends Controller
         }
 
         return redirect('/')->with('error', 'Steam login failed.');
+    }
+
+    private function askSteam(callable $question)
+    {
+        try {
+            // The library has no time limit, so stop here if Steam already hangs
+            Http::timeout(5)->head('https://steamcommunity.com/openid');
+
+            return $question();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     private function openId(string $state): LightOpenID
