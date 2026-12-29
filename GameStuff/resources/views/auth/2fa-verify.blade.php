@@ -789,8 +789,8 @@
                         <i class="fas fa-shield-alt"></i>
                         <div>
                             <h4>Security Verification</h4>
-                            <p>We've sent a 6-digit verification code to your email address.</p>
-                            <p class="text-muted">This code will expire in 10 minutes.</p>
+                            <p>Enter the 6-digit code from your email, or use a recovery code.</p>
+                            <p class="text-muted">Emailed codes expire after 10 minutes.</p>
                         </div>
                     </div>
                 </div>
