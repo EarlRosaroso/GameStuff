@@ -1119,6 +1119,105 @@ dialog.modal:not([open]) {
     }
 }
 
+/* Wallet */
+.balance {
+    align-items: end;
+    margin-top: 20px;
+    padding: clamp(20px, 3vw, 32px);
+    border-radius: var(--radius-lg);
+    background: #6e1f35;
+}
+
+.balance > div {
+    min-width: 0;
+}
+
+.balance > div:last-of-type {
+    margin-right: auto; /* the button goes to the right edge, or under the numbers */
+}
+
+.balance-value {
+    display: block;
+    font-size: clamp(48px, 8vw, 84px);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    overflow-wrap: anywhere;
+}
+
+.balance .btn {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.balance .btn:hover {
+    background: #fff;
+}
+
+.packs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.pack {
+    position: relative;
+    padding: 12px;
+    border: 2px solid var(--field-border);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.pack:has(:checked) {
+    border-color: var(--link);
+    background: var(--selected);
+}
+
+.pack:has(:focus-visible) {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+}
+
+.pack input {
+    position: absolute;
+    opacity: 0;
+}
+
+.pack strong {
+    display: block;
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.activity {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.activity li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+.amount {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.amount.gained {
+    color: #7fd6a0;
+}
+
+.amount.pending {
+    color: #f2bd5c;
+}
+
 /* Guest home */
 .stats-bar {
     display: flex;

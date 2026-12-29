@@ -82,7 +82,7 @@ async function renderList(name, rows) {
   return context;
 }
 
-for (const name of ['components/header-script', 'user/topup-page']) {
+for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
       'auction_end', 'auction_end_seller', 'auction_purchase', 'system', 'something_else'];
@@ -147,6 +147,43 @@ test('user/inventory: messages of the server are shown as plain text', () => {
   vm.runInContext(`${block(view('user/inventory'), 'function showErrors')};showErrors(messages)`, context);
   assert.strictEqual(listingErrors.textContent, HOSTILE.join('\n'));
   assert.deepStrictEqual(writes, []);
+});
+
+test('user/topup-page: a refused payment is shown as plain text and can be retried', async () => {
+  const button = {};
+  const payError = { set innerHTML(html) { throw new Error(`HTML written: ${html}`); } };
+  const elements = { amount: { value: '1000' }, agree: { checked: true }, _token: { value: 'token' } };
+  const context = vm.createContext({
+    form: { ...element(), action: '/pay', elements }, payButton: button, payError, window: { location: {} }, console: { error() {} },
+  });
+  const source = view('user/topup-page');
+  vm.runInContext(`let sending = false;${block(source, 'function updateButton')}${block(source, 'async function pay')}
+    ${block(source, "form.addEventListener('submit'")});`, context);
+
+  const answer = (status, json) => async () => ({ status, ok: status === 200, json });
+  const refused = [
+    ...HOSTILE.map((message) => [answer(500, async () => ({ success: false, message })), message]),
+    [answer(419, async () => ({ message: 'CSRF token mismatch.' })), /session has expired/],
+    [answer(500, async () => JSON.parse('<html>')), /could not be started/],
+    [answer(200, async () => null), /could not be started/],
+    [async () => { throw new TypeError('offline'); }, /Network error/],
+  ];
+  for (const [fetch, message] of refused) {
+    context.fetch = fetch;
+    const done = context.form.submit({ preventDefault() {} });
+    assert.strictEqual(button.disabled, true);
+    await done;
+    if (typeof message === 'string') assert.strictEqual(payError.textContent, message);
+    else assert.match(payError.textContent, message);
+    assert.deepStrictEqual({ ...button }, { disabled: false, textContent: 'Pay PHP 1,000 with GCash' });
+  }
+
+  context.fetch = async (url, { method, headers, body }) => {
+    assert.deepStrictEqual([url, method, headers['X-CSRF-TOKEN'], JSON.parse(body)], ['/pay', 'POST', 'token', { amount: 1000, payment_method: 'gcash' }]);
+    return { status: 200, ok: true, json: async () => ({ success: true, redirect_url: 'https://pay.test' }) };
+  };
+  await context.form.submit({ preventDefault() {} });
+  assert.deepStrictEqual([context.window.location.href, payError.textContent, button.disabled], ['https://pay.test', '', true]);
 });
 
 test('user-listings: relisting uses the starting bid that was just saved', async () => {

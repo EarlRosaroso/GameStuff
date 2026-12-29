@@ -222,7 +222,9 @@ class TopUpTest extends CoinTestCase
                 ->assertSee('Check Status')
                 ->assertSee('window.location.reload()', false);
 
-            $body = strtolower($response->getContent());
+            // The page itself: the script of the shared header has its own "failed" texts
+            $this->assertSame(1, preg_match('/<main\b.*?<\/main>/s', $response->getContent(), $main));
+            $body = strtolower($main[0]);
             $this->assertStringNotContainsString('failed', $body);
             $this->assertStringNotContainsString('not charged', $body);
             $this->assertCoins($user, 5, 0);

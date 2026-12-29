@@ -88,7 +88,7 @@
                     @unless ($user->is_admin)
                         <a href="{{ route('topup.page') }}" class="wallet">
                             <span><strong>{{ number_format($user->gs_coins ?? 0) }}</strong> GSCoins</span>
-                            <span class="muted" title="Coins locked in active bids">{{ number_format($user->locked_gscoins ?? 0) }} on hold</span>
+                            <span class="muted" title="Coins held for bids, purchases and cash-outs">{{ number_format($user->locked_gscoins ?? 0) }} on hold</span>
                         </a>
 
                         <div class="notification-container">
