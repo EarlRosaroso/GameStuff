@@ -362,7 +362,12 @@ button:disabled {
 }
 
 .result-item {
+    display: block;
+    width: 100%;
     padding: 10px 14px;
+    border: 0;
+    background: none;
+    text-align: left;
     cursor: pointer;
     overflow-wrap: anywhere;
 }
@@ -405,6 +410,7 @@ button:disabled {
 }
 
 /* The dropdowns clip whatever sticks out, so draw the outline inside */
+.search-results :focus-visible,
 .notification-dropdown :focus-visible,
 .profile-dropdown :focus-visible {
     outline-offset: -2px;
