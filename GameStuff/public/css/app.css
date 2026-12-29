@@ -1224,6 +1224,26 @@ dialog.modal:not([open]) {
     color: #f2bd5c;
 }
 
+/* Sign-in pages */
+.sign-in {
+    max-width: 460px;
+    margin: 0 auto;
+    overflow-wrap: anywhere;
+}
+
+.sign-in .notice {
+    margin: 0;
+}
+
+.terms {
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+.terms ul {
+    margin: 0;
+}
+
 /* Guest home */
 .stats-bar {
     display: flex;
