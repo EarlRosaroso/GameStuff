@@ -803,6 +803,32 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertSame($other->steam_id, $other->fresh()->steam_id);
     }
 
+    public function test_replaced_steam_account_gets_a_clear_message(): void
+    {
+        [$old, $new] = ['76500000000000010', '76500000000000011'];
+        $user = $this->steamSignUp($old, Http::response(['response' => ['players' => [['personaname' => 'Gaben']]]]));
+
+        // Not replaced yet
+        $this->newSession();
+        $this->steamCallback($this->startSteamLogin(), $old)->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+
+        $this->steamCallback($this->startSteamLogin(), $new)->assertSessionHas('success', 'Steam linked successfully!');
+        $users = User::count();
+
+        $this->newSession();
+        $this->steamCallback($this->startSteamLogin(), $old)->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertSame($users, User::count());
+        $this->get(route('login'))->assertSee('This Steam account was replaced by another one.');
+
+        $this->steamCallback($this->startSteamLogin(), $new)->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+
+        // The owner can still go back to the old one
+        $this->steamCallback($this->startSteamLogin(), $old)->assertSessionHas('success', 'Steam linked successfully!');
+    }
+
     public function test_steam_login_keeps_2fa_unless_the_device_is_trusted(): void
     {
         $this->fakeSteam();

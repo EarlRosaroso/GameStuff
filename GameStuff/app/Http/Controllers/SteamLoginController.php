@@ -73,6 +73,12 @@ class SteamLoginController extends Controller
                 return redirect()->route($existingUser->is_admin ? 'admin.dashboard' : 'user.dashboard');
             }
 
+            // The email keeps the Steam ID of the sign-up, also after another Steam account is linked
+            if (User::where('email', $steamId . '@steam')->exists()) {
+                return redirect()->route('login')
+                    ->with('error', 'This Steam account was replaced by another one. Sign in with the Steam account you linked last.');
+            }
+
             // Fetch Steam profile data
             $key = config('services.steam.api_key');
             // Only the name is needed from it, so sign-up still works when Steam does not answer
