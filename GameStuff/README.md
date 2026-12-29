@@ -20,11 +20,13 @@ The schedules close expired auctions hourly, unlock tradable items hourly, close
 
 ## Database
 
-Import `../schema.sql` into MySQL/MariaDB; migrations do not cover the complete current schema. Configure the database in `.env`, then use `php artisan storage:link` if public storage links are needed.
+Create an empty MySQL/MariaDB database, configure it in `.env` and run `php artisan migrate`. On an existing database the same command keeps your tables and data. It only adds missing tables; it does not update tables that differ from `../schema.sql`. Use `php artisan storage:link` if public storage links are needed.
+
+To change a table, add a new migration and make the same change in `../schema.sql`. A test fails if they differ.
 
 ## Tests
 
-Tests are destructive to the database by design: `tests/TestCase.php` loads `../schema.sql` and refuses to run unless `DB_DATABASE` is `gamestuff_test`.
+Tests are destructive to the database by design: `tests/TestCase.php` runs `migrate:fresh`, which drops every table, and refuses to run unless `DB_DATABASE` is `gamestuff_test`.
 
 Create an empty `gamestuff_test` database, confirm `DB_CONNECTION=mysql` and `DB_DATABASE=gamestuff_test` in the test environment, and run:
 

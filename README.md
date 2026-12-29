@@ -8,13 +8,13 @@ A marketplace for trading, auctioning and collecting CS2 and Dota 2 items.
 | `GameStuff/python` | Optional AI search service (FastAPI) |
 | `ChatServer` | Socket.IO server for chat, live auctions and notifications |
 | `BNSBot`, `AUCBot` | Steam trade bots for buy/sell and auctions |
-| `schema.sql` | Database structure, without data |
+| `schema.sql` | Copy of the database structure, without data; the tests check that it matches the migrations |
 
 ## Setup
 
 Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or later.
 
-1. Create a database named `gamestuff` and import `schema.sql`. The Laravel migrations do not cover every table, so use the schema instead of `php artisan migrate`.
+1. Create an empty database named `gamestuff`.
 2. Set up the web app:
 
    ```
@@ -26,6 +26,14 @@ Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or l
    ```
 
    Then fill in the database, mail, PayMongo and Steam values in `.env`. `APP_URL` must be the address people open the site with, because Steam sends them back there. `PAYMONGO_WEBHOOK_SECRET` is the secret PayMongo returns when you register the webhook `https://<your-domain>/topup/webhook` for `payment.paid`; without it every webhook is refused.
+
+   Then create the tables:
+
+   ```
+   php artisan migrate
+   ```
+
+   If you already have a `gamestuff` database, run the same command. It keeps your tables and data. It only adds missing tables; it does not update tables that differ from `schema.sql`.
 3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
 4. In `ChatServer`, `BNSBot` and `AUCBot`, copy `.env.example` to `.env`. In each bot folder, add that bot's Steam login.
 5. Generate one shared secret and put the same value in `INTERNAL_API_TOKEN` in all four `.env` files (`GameStuff`, `ChatServer`, `BNSBot`, `AUCBot`):
@@ -55,12 +63,14 @@ Keep `php artisan schedule:work` running in `GameStuff` for scheduled maintenanc
 
 ## Test
 
-Create an empty database named `gamestuff_test` (the tests load `schema.sql` into it and refuse to run on any other database), then:
+Create an empty database named `gamestuff_test` (the tests delete everything in it, build it with the migrations and refuse to run on any other database), then:
 
 ```
 cd GameStuff
 php artisan test
 ```
+
+To change a table, add a new migration and make the same change in `schema.sql`. A test fails if they differ.
 
 For the chat server and bots, run `node --test services.test.js` in the main folder. It does not log in to Steam. For the text shown by the pages, run `node --test views.test.js`.
 
