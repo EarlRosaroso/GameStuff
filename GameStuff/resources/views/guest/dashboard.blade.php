@@ -1,6 +1,9 @@
 <x-layout title="GameStuff - Gaming Marketplace" search>
     <h1>Discover gaming treasures</h1>
     <p class="muted">Trade, collect, and upgrade your gaming inventory</p>
+    @if (session('error'))
+        <p class="notice error" role="alert">{{ session('error') }}</p>
+    @endif
     <div class="stats-bar">
         <span><strong>{{ $ListedItems->count() + $AuctionItems->count() }}</strong> items available</span>
         <span><strong>2</strong> supported games</span>
