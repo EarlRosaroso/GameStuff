@@ -154,7 +154,7 @@
 
                 if (query.length < 2) {
                     searchResults.style.display = 'none';
-                    showAllItems();
+                    $('.item-card').show();
                     return;
                 }
 
@@ -172,76 +172,15 @@
 
             // Handle search result clicks
             searchResults.addEventListener('click', function(event) {
-                if (event.target.classList.contains('result-item')) {
-                    searchBox.value = event.target.textContent;
-                    searchResults.style.display = 'none';
-                    performSearch(event.target.textContent);
-                }
-            });
+                const row = event.target.closest('.result-item[data-name]');
+                if (!row) return;
 
-            // AI Search functionality
-            let aiSearchTimeout = null;
-
-            $('#searchBox').on('input', function() {
-                let query = $(this).val().trim();
-
-                if(query.length < 2) {
-                    $('#results').empty();
-                    $('.item-card').show();
-                    clearTimeout(aiSearchTimeout);
-                    return;
-                }
-
-                clearTimeout(aiSearchTimeout);
-
-                aiSearchTimeout = setTimeout(() => {
-                    $.get('http://127.0.0.1:8001/search-ai', { query: query }, function(response) {
-                        console.log('🔍 AI search response:', response);
-
-                        $('#results').empty();
-
-                        if(response.success && response.results.length > 0){
-                            response.results.forEach(item => {
-                                let parts = item.search_text.split(' ');
-
-                                const removeWords = [
-                                    'Wearable', 'Back', 'Misc', 'Weapon', 'Off-Hand', 
-                                    'Arms', 
-                                    item.price?.toString()
-                                ];
-                                parts = parts.filter(word => !removeWords.includes(word));
-                                parts = [...new Set(parts)];
-
-                                let rarity = item.rarity ?? '';
-                                let nameIndex = parts.findIndex(w => w === item.name.split(' ')[0]);
-                                if (rarity && nameIndex >= 0) {
-                                    parts.splice(parts.indexOf(rarity), 1);
-                                    parts.splice(nameIndex + 1, 0, rarity);
-                                }
-
-                                $('#results').append('<div class="result-item">' + escapeHtml(parts.join(' ')) + '</div>');
-                            });
-
-                            const activeSection = $('.listing-section.active');
-                            activeSection.find('.item-card').each(function() {
-                                const boxName = $(this).find('.item-name').text().toLowerCase();
-                                const match = response.results.some(item => 
-                                    item.name.toLowerCase() === boxName || boxName.includes(item.name.toLowerCase())
-                                );
-                                $(this).toggle(match);
-                            });
-
-                        } else {
-                            $('#results').append('<div class="result-item">No results found</div>');
-                            $('.listing-section.active .item-card').hide();
-                        }
-                    })
-                    .fail(function(err) {
-                        console.error('❌ AI search request failed:', err);
-                        $('#results').empty().append('<div class="result-item">Error fetching results</div>');
-                        $('.item-card').show();
-                    });
-                }, 400);
+                clearTimeout(searchTimeout);
+                searchBox.value = row.dataset.name;
+                searchResults.style.display = 'none';
+                location.hash = row.dataset.type === 'auction' ? '#auction' : '#listed';
+                showSection(); // hashchange fires too late for the filter below
+                filterItemsBySearch(row.dataset.name);
             });
         });
 
@@ -464,18 +403,35 @@
 
         // Helper functions
         function performSearch(query) {
-            console.log(`Searching for: ${query}`);
-            
-            // Show some mock results for demonstration
-            searchResults.innerHTML = `
-                <div class="result-item">Searching for "${escapeHtml(query)}"...</div>
-                <div class="result-item">"${escapeHtml(query)}" in Counter-Strike 2</div>
-                <div class="result-item">"${escapeHtml(query)}" in DOTA 2</div>
-            `;
+            const isStale = () => searchBox.value.trim() !== query;
+            const showUnavailable = () => {
+                if (isStale()) return;
+                searchResults.innerHTML = '<div class="result-item">Search is unavailable right now</div>';
+                $('.item-card').show();
+            };
+
+            // Only opened here, so a late answer cannot reopen a closed dropdown
+            searchResults.innerHTML = '<div class="result-item">Searching...</div>';
             searchResults.style.display = 'block';
-            
-            // Filter items based on search
             filterItemsBySearch(query);
+
+            $.get('http://127.0.0.1:8001/search-ai', { query: query }, function(response) {
+                if (!response.success) return showUnavailable();
+                if (isStale()) return;
+
+                searchResults.innerHTML = response.results.map(item => `
+                    <button type="button" class="result-item" data-name="${escapeHtml(item.name)}" data-type="${escapeHtml(item.type)}">
+                        ${escapeHtml(item.name)} <span class="muted">${item.type === 'auction' ? 'Auction' : 'Market'}</span>
+                    </button>`).join('') || '<div class="result-item">No results found</div>';
+
+                $('.listing-section.active .item-card').each(function() {
+                    const boxName = $(this).find('.item-name').text().toLowerCase();
+                    const match = response.results.some(item =>
+                        item.name.toLowerCase() === boxName || boxName.includes(item.name.toLowerCase())
+                    );
+                    $(this).toggle(match);
+                });
+            }).fail(showUnavailable);
         }
 
         function filterItemsBySearch(query) {
@@ -491,14 +447,6 @@
                 } else {
                     item.style.display = 'none';
                 }
-            });
-        }
-
-        function showAllItems() {
-            const activeSection = document.querySelector('.listing-section.active');
-            const items = activeSection.querySelectorAll('.item-card');
-            items.forEach(item => {
-                item.style.display = 'block';
             });
         }
 

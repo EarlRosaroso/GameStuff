@@ -212,6 +212,165 @@ test('user-listings: relisting uses the starting bid that was just saved', async
   assert.strictEqual(relistForm.elements.starting_bid.value, '4321');
 });
 
+// --- DASHBOARD SEARCH: the real code, with a fake $.get, DOM and timers ---
+function searchPage() {
+  const card = (name) => ({ name, style: {}, querySelector: () => ({ textContent: name }) });
+  const sections = Object.entries({ listed: ['AK-47 Redline', 'Dragon Hook'], auction: ['Dragon Lore', 'Karambit'] })
+    .map(([id, names]) => {
+      const section = { id, active: id === 'listed', cards: names.map(card), querySelectorAll: () => section.cards };
+      section.classList = { toggle: (_, on) => { section.active = on; } };
+      return section;
+    });
+  const active = () => sections.find((section) => section.active);
+  const cards = (selector) => (selector.includes('.active') ? active().cards : sections.flatMap((section) => section.cards));
+  const $ = (target) => (typeof target === 'string' ? {
+    show: () => cards(target).forEach((item) => { item.style.display = 'block'; }),
+    each: (run) => cards(target).forEach((item) => run.call(item)),
+  } : {
+    find: () => ({ text: () => target.name }),
+    toggle: (on) => { target.style.display = on ? 'block' : 'none'; },
+  });
+  const requests = [];
+  $.get = (url, data, done) => {
+    const request = { url, query: data.query, done, fail(handler) { request.error = handler; return request; } };
+    requests.push(request);
+    return request;
+  };
+  const timers = new Map();
+  let timer = 0;
+  const searchBox = { ...element(), value: '', contains: () => false };
+  const searchResults = { ...element(), contains: () => false };
+  const location = { hash: '' };
+  const context = vm.createContext({
+    $, location, console, window: { addEventListener() {} },
+    setTimeout: (run) => { timers.set(++timer, run); return timer; },
+    clearTimeout: (id) => timers.delete(id),
+    document: {
+      getElementById: (id) => ({ searchBox, searchResults })[id],
+      querySelector: active,
+      querySelectorAll: (selector) => (selector === '.listing-section' ? sections : []),
+      addEventListener(event, handler) { this[event] = handler; },
+    },
+  });
+  const source = view('user/dashboard');
+  const between = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+  vm.runInContext(helper + between('// Search functionality', '// Filter Modal functions').replace(/\}\);\s*$/, '')
+    + between('// Helper functions', '</script>'), context);
+
+  const wait = () => { const due = [...timers.values()]; timers.clear(); due.forEach((run) => run()); };
+  const type = (value) => { searchBox.value = value; searchBox.input.call(searchBox); };
+  return {
+    requests, searchBox, searchResults, location, wait, type,
+    search(value) { type(value); wait(); return requests.at(-1); },
+    lines: () => [...searchResults.innerHTML.matchAll(/<(?:div|button)[^>]*>(.*?)<\/(?:div|button)>/gs)].map(([, html]) => decode(html.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()),
+    shown: () => sections.flatMap((section) => section.cards).filter((item) => item.style.display !== 'none').map((item) => item.name),
+    open: () => searchResults.style.display === 'block',
+    clickOutside: () => context.document.click({ target: {} }),
+    // Clicks a child of the nth row
+    pick(n) {
+      const [tag] = [...searchResults.innerHTML.matchAll(/<(?:div|button)[^>]*>/g)][n];
+      const name = tag.match(/data-name="([^"]*)"/)?.[1];
+      const row = { dataset: { name: name && decode(name), type: tag.match(/data-type="([^"]*)"/)?.[1] } };
+      searchResults.click({ target: { closest: (selector) => (selector.includes('[data-name]') && name === undefined ? null : row) } });
+    },
+  };
+}
+
+const found = (name, type = 'market') => ({ name, type });
+const ALL = ['AK-47 Redline', 'Dragon Hook', 'Dragon Lore', 'Karambit'];
+
+test('search: the dropdown lists what the service returns', () => {
+  const page = searchPage();
+  const request = page.search(' dragon ');
+  assert.strictEqual(request.url, 'http://127.0.0.1:8001/search-ai');
+  assert.strictEqual(request.query, 'dragon');
+  assert.deepStrictEqual(page.lines(), ['Searching...']);
+  assert.ok(page.open());
+  request.done({ success: true, results: [found('Dragon Lore', 'auction'), found('Dragon Hook'), found('Not on this page')] });
+  assert.deepStrictEqual(page.lines(), ['Dragon Lore Auction', 'Dragon Hook Market', 'Not on this page Market']);
+  assert.strictEqual(page.searchResults.innerHTML.match(/<button type="button"/g).length, 3); // reachable with the keyboard
+});
+
+test('search: item names are escaped', () => {
+  assertSafe('search row', (value) => {
+    const page = searchPage();
+    page.search('dragon').done({ success: true, results: [found(value)] });
+    return page.searchResults.innerHTML;
+  });
+});
+
+test('search: cards are filtered by name at once, then by the matches in the active section', () => {
+  const page = searchPage();
+  const request = page.search('dragon');
+  assert.deepStrictEqual(page.shown(), ['Dragon Hook', 'Dragon Lore', 'Karambit']);
+  request.done({ success: true, results: [found('ak-47')] });
+  assert.deepStrictEqual(page.shown(), ['AK-47 Redline', 'Dragon Lore', 'Karambit']);
+  page.type('d');
+  assert.deepStrictEqual(page.shown(), ALL);
+  assert.ok(!page.open());
+});
+
+test('search: no match, a failed request and success:false', () => {
+  const page = searchPage();
+  page.search('dragon').done({ success: true, results: [] });
+  assert.deepStrictEqual(page.lines(), ['No results found']);
+  assert.deepStrictEqual(page.shown(), ['Dragon Lore', 'Karambit']);
+  for (const answer of [(request) => request.error({}), (request) => request.done({ success: false, error: 'secret' })]) {
+    const request = page.search('hook');
+    answer(request);
+    assert.deepStrictEqual(page.lines(), ['Search is unavailable right now']);
+    assert.deepStrictEqual(page.shown(), ALL);
+  }
+});
+
+test('search: late answers are ignored and do not reopen the dropdown', () => {
+  const page = searchPage();
+  const old = page.search('dragon');
+  const current = page.search('hook');
+  current.done({ success: true, results: [found('Dragon Hook')] });
+  for (const late of [() => old.done({ success: true, results: [] }), () => old.done({ success: false }), () => old.error({})]) {
+    late();
+    assert.deepStrictEqual(page.lines(), ['Dragon Hook Market']);
+    assert.deepStrictEqual(page.shown(), ['Dragon Hook', 'Dragon Lore', 'Karambit']);
+  }
+  const waiting = page.search('karam');
+  page.clickOutside();
+  waiting.done({ success: true, results: [found('Karambit', 'auction')] });
+  assert.ok(!page.open());
+  const cleared = page.search('dragon');
+  page.type('');
+  cleared.done({ success: true, results: [] });
+  assert.deepStrictEqual(page.shown(), ALL);
+});
+
+test('search: picking an item opens its section and filters by name', () => {
+  const page = searchPage();
+  page.search('dragon').done({ success: true, results: [found('Dragon Lore', 'auction'), found('Dragon Hook')] });
+  page.type('dragon l'); // a timer is now pending
+  page.pick(0);
+  page.wait();
+  assert.strictEqual(page.requests.length, 1);
+  assert.strictEqual(page.searchBox.value, 'Dragon Lore');
+  assert.strictEqual(page.location.hash, '#auction');
+  assert.deepStrictEqual(page.shown(), ['Dragon Hook', 'Dragon Lore']); // Dragon Hook: the other section keeps its filter
+  assert.ok(!page.open());
+  page.pick(1);
+  assert.strictEqual(page.location.hash, '#listed');
+  assert.deepStrictEqual(page.shown(), ['Dragon Hook', 'Dragon Lore']);
+});
+
+test('search: clicking a message does nothing', () => {
+  const page = searchPage();
+  const request = page.search('dragon');
+  for (const answer of [() => {}, () => request.done({ success: true, results: [] }), () => request.error({})]) {
+    answer();
+    page.pick(0);
+    assert.strictEqual(page.searchBox.value, 'dragon');
+    assert.strictEqual(page.location.hash, '');
+    assert.ok(page.open());
+  }
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
 const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
 const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
@@ -226,8 +385,6 @@ const expressions = [
   ['admin/view-reports', 'ModalUserInfo.innerHTML = ', report, 2],
   ['admin/gamestuff-inventory', 'emptyState.innerHTML = ', (v) => ({ searchTerm: v }), 1],
   ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
-  ['user/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 1],
-  ['user/dashboard', "$('#results').append", (v) => ({ parts: [v] }), 2],
 ];
 for (const [name, before, scope, count] of expressions) {
   test(`${name}: ${before.trim()}`, () => {
