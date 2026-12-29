@@ -25,10 +25,11 @@ class CashOutController extends Controller
      */
     public function create()
     {
-        return view('user.cashout-request')->with([
-            'success' => session('success'),
-            'errors' => session('errors')
-        ]);
+        $hasPending = CashOutRequest::where('user_id', Auth::id())
+            ->where('status', 'pending')
+            ->exists();
+
+        return view('user.cashout-request', compact('hasPending'));
     }
     /**
      * Show form for viewing cashout request history

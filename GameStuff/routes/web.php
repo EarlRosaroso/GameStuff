@@ -108,9 +108,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     // Top-up Routes
     Route::prefix('/topup')->group(function () {
         // Show top-up page
-        Route::get('/', function () {
-            return view('user.topup-page');
-        })->name('topup.page');
+        Route::get('/', [TopUpController::class, 'showPage'])->name('topup.page');
 
         Route::get('/user/topup-history', [TopUpHistoryController::class, 'index'])
             ->name('user.topup.history')

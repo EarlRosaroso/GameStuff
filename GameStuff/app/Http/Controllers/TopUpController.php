@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuctionTransaction;
+use App\Models\CashOutRequest;
+use App\Models\MarketTransaction;
 use App\Models\TopUp;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -18,6 +21,55 @@ class TopUpController extends Controller
     public function __construct()
     {
         $this->secretKey = config('services.paymongo.secret_key');
+    }
+
+    public function showPage()
+    {
+        return view('user.topup-page', ['activity' => $this->recentActivity(Auth::id())]);
+    }
+
+    /**
+     * The user's 5 newest top-ups, cash-outs and trades. Coins only get a sign once they really moved.
+     */
+    private function recentActivity($userId)
+    {
+        $entry = fn ($record, $title, $detail, $coins, $sign) => [
+            'title' => $title,
+            'detail' => $detail,
+            'coins' => $coins,
+            'sign' => $sign,
+            'pending' => $record->status === 'pending',
+            'date' => $record->created_at,
+        ];
+
+        $topUps = TopUp::where('user_id', $userId)->latest()->limit(5)->get()
+            ->map(fn ($topUp) => $entry($topUp, 'Top up', ucfirst($topUp->status), $topUp->gs_coins, $topUp->isCompleted() ? '+' : ''));
+
+        $cashOuts = CashOutRequest::where('user_id', $userId)->latest()->limit(5)->get()
+            ->map(fn ($cashOut) => $entry($cashOut, 'Cash out', $cashOut->status === 'rejected' ? 'Rejected, coins returned' : ucfirst($cashOut->status),
+                $cashOut->amount, $cashOut->status === 'completed' ? '-' : ''));
+
+        $trades = fn ($model, $item) => $model::where(fn ($query) => $query->where('buyer_id', $userId)->orWhere('seller_id', $userId))
+            ->whereIn('status', ['completed', 'pending'])
+            ->with(["{$item}:id,name", 'buyer:id,username', 'seller:id,username'])
+            ->latest()->limit(5)->get()
+            ->map(function ($trade) use ($entry, $item, $userId) {
+                $sold = $trade->seller_id === $userId;
+                $person = ($sold ? $trade->buyer : $trade->seller)?->username ?? 'a deleted user';
+                $pending = $trade->status === 'pending';
+
+                return $entry($trade, ($sold ? 'Sold ' : 'Bought ') . ($trade->$item?->name ?? 'a deleted item'),
+                    ($pending ? 'Pending, ' . ($sold ? 'to ' : 'from ') : ($sold ? 'To ' : 'From ')) . $person,
+                    $trade->price, $pending ? '' : ($sold ? '+' : '-'));
+            });
+
+        return collect()
+            ->concat($topUps)
+            ->concat($cashOuts)
+            ->concat($trades(MarketTransaction::class, 'item'))
+            ->concat($trades(AuctionTransaction::class, 'auctionItem'))
+            ->sortByDesc('date')
+            ->take(5);
     }
 
     public function createPayment(Request $request)
