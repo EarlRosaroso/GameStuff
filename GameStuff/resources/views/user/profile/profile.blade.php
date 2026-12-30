@@ -89,7 +89,7 @@
                         ['Change email', 'account.change-email', 'Update email', [
                             ['new_email', 'new_email', 'email', 'New email', 'email', 'Please enter a valid email address'],
                             ['new_email_confirmation', 'new_email_confirmation', 'email', 'Confirm new email', 'email', 'Please confirm your email address'],
-                            ['current_password_email', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password'],
+                            ...($user->hasSteamEmail() ? [] : [['current_password_email', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
                         ]],
                         ['Change password', 'account.change-password', 'Change password', [
                             ['current_password', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password'],

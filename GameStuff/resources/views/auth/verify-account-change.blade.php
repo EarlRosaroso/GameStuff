@@ -15,7 +15,7 @@
 
         <p>Confirm your request to change your <strong>{{ $changeType }}</strong>.</p>
         {{-- Mask the email like j*****e@gmail.com --}}
-        <p>We've sent a 6-digit code to your current email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/u', '$1*****$3', $email) }}</strong></p>
+        <p>We've sent a 6-digit code to your {{ $newEmail ? 'new' : 'current' }} email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/u', '$1*****$3', $email) }}</strong></p>
 
         <form class="panel" method="POST" action="{{ route('account.verify.submit') }}" novalidate>
             @csrf
@@ -26,7 +26,7 @@
                     aria-describedby="codeError" data-error="Please enter the 6-digit verification code">
                 <p class="form-errors" id="codeError"></p>
             </div>
-            <button type="submit" class="btn primary" data-busy="Verifying..." autocomplete="off">Verify and complete change</button>
+            <button type="submit" class="btn primary" data-busy="Verifying..." autocomplete="off">{{ $changeType === 'email' && !$newEmail ? 'Verify and continue' : 'Verify and complete change' }}</button>
         </form>
 
         <form class="stack" method="POST" action="{{ route('account.resend.code') }}">

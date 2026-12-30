@@ -73,6 +73,17 @@ class ProfilePagesTest extends CoinTestCase
         $this->get('/user/profile')->assertSee('enctype="multipart/form-data"', false)->assertSee('name="_method" value="DELETE"', false);
     }
 
+    public function test_a_steam_account_without_a_real_email_needs_no_password_to_set_one(): void
+    {
+        $user = tap($this->user())->update(['email' => '76500000000000001@steam']);
+        $form = fn () => strstr(strstr($this->main($this->actingAs($user)->get('/user/profile')), 'account/change-email'), '</form>', true);
+        $this->assertStringContainsString('name="new_email"', $form());
+        $this->assertStringNotContainsString('name="current_password"', $form());
+
+        $user->update(['email' => 'real@example.com']);
+        $this->assertStringContainsString('name="current_password"', $form());
+    }
+
     public function test_an_account_change_ends_with_its_message(): void
     {
         $user = $this->user();
@@ -83,8 +94,11 @@ class ProfilePagesTest extends CoinTestCase
         ];
         foreach ($changes as [$type, $fields, $message]) {
             $this->post("/account/change-$type", $fields + ['current_password' => 'password'])->assertRedirect('/account/verify');
-            preg_match('/code is: (\d{6})/', Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getTextBody(), $code);
-            $this->assertShownOnce($message, $this->followingRedirects()->post('/account/verify', ['code' => $code[1]]));
+            $steps = $type === 'email' ? ['A new verification code was sent to your new email.', $message] : [$message];
+            foreach ($steps as $shown) {
+                preg_match('/code is: (\d{6})/', Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getTextBody(), $code);
+                $this->assertShownOnce($shown, $this->from('/account/verify')->followingRedirects()->post('/account/verify', ['code' => $code[1]]));
+            }
         }
         $this->assertSame('changed@example.com', $user->fresh()->email);
     }

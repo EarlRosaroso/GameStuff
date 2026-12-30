@@ -637,6 +637,148 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
     }
 
+    private function changeEmail(string $email, ?string $password = 'password'): TestResponse
+    {
+        return $this->from('/user/profile')->post('/account/change-email', ['new_email' => $email, 'new_email_confirmation' => $email, 'current_password' => $password]);
+    }
+
+    private function verifyChange(string $code): TestResponse
+    {
+        return $this->from('/account/verify')->post('/account/verify', ['code' => $code]);
+    }
+
+    private function mailsTo(string $email): int
+    {
+        return $this->mails()->filter(fn ($mail) => $mail->getOriginalMessage()->getTo()[0]->getAddress() === $email)->count();
+    }
+
+    public function test_an_email_change_needs_a_code_from_both_addresses(): void
+    {
+        $user = $this->user(); // has a linked Steam account and a real email
+        $this->actingAs($user);
+        $this->changeEmail('new@example.com', 'wrong')->assertSessionHasErrors('current_password');
+        $this->changeEmail('new@example.com', null)->assertSessionHasErrors('current_password');
+        $this->assertCount(0, $this->mails());
+
+        $this->changeEmail('new@example.com')->assertRedirect(route('account.verify.form'));
+        $this->get('/account/verify')->assertSee('your current email address')->assertSee('Verify and continue');
+        $this->post('/account/resend')->assertSessionHas('status');
+        $first = $this->code($user->email);
+        $this->verifyChange($this->wrong($first))->assertSessionHasErrors('code');
+        $this->assertSame(0, $this->mailsTo('new@example.com'));
+
+        $this->verifyChange($first)->assertRedirect('/account/verify')->assertSessionHas('status');
+        $this->assertSame($user->email, $user->fresh()->email);
+        $this->get('/account/verify')->assertSee('your new email address')->assertSee('<strong>n*****w@example.com</strong>', false)->assertSee('Verify and complete change');
+        $second = $this->code('new@example.com');
+        // The two codes can be the same by chance
+        $this->verifyChange($first === $second ? $this->wrong($first) : $first)->assertSessionHasErrors('code');
+        $this->assertSame($user->email, $user->fresh()->email);
+
+        $this->verifyChange($second)->assertRedirect(route('user.profile'))->assertSessionHas('success')->assertSessionMissing('pending_change_approved');
+        $this->assertSame('new@example.com', $user->fresh()->email);
+    }
+
+    public function test_a_code_for_one_new_address_does_not_confirm_another(): void
+    {
+        $user = $this->user();
+        $approve = function ($email) use ($user) {
+            $this->newSession();
+            $this->actingAs($user);
+            $this->changeEmail($email);
+            $this->verifyChange($this->code($user->email))->assertSessionHas('status');
+        };
+        $approve('b@example.com');
+        $approve('a@example.com');
+        [$a, $b] = [$this->code('a@example.com'), $this->code('b@example.com')];
+
+        // Back in the session that waits for b, with the code that was sent last
+        $this->withSession(['pending_change_data' => 'b@example.com']);
+        $this->verifyChange($a === $b ? $this->wrong($a) : $a)->assertSessionHasErrors('code');
+        $this->assertSame($user->email, $user->fresh()->email);
+
+        // A new request in the same session needs a new approval
+        $this->changeEmail('c@example.com');
+        $this->assertSame(0, $this->mailsTo('c@example.com'));
+        $this->get('/account/verify')->assertSee('your current email address');
+    }
+
+    public function test_an_email_change_refuses_steam_addresses(): void
+    {
+        $this->actingAs($this->user());
+        foreach (['76500000000000001@steam', 'me@STEAM', 'me@Steam ', 'me@ſteam'] as $email) {
+            $this->changeEmail($email)->assertSessionHasErrors(['new_email' => 'Please enter a real email address, not one that ends in @steam.']);
+        }
+        $this->assertCount(0, $this->mails());
+    }
+
+    public function test_a_steam_account_sets_a_real_email_with_only_a_code_to_it(): void
+    {
+        $user = $this->steamSignUp('76500000000000012', Http::response(['response' => ['players' => [['personaname' => 'Gaben']]]]));
+        $this->changeEmail('gaben@example.com', null)->assertRedirect(route('account.verify.form'));
+        $this->assertSame([1, 1], [$this->mails()->count(), $this->mailsTo('gaben@example.com')]);
+        $this->get('/account/verify')->assertSee('your new email address')->assertSee('Verify and complete change');
+
+        $this->verifyChange($this->wrong($this->code()))->assertSessionHasErrors('code');
+        $this->assertSame('76500000000000012@steam', $user->fresh()->email);
+        $this->verifyChange($this->code())->assertSessionHas('success');
+        $this->assertSame('gaben@example.com', $user->fresh()->email);
+
+        // From now on it is an account like any other
+        $this->actingAs($user->fresh());
+        $this->changeEmail('other@example.com', null)->assertSessionHasErrors('current_password');
+    }
+
+    public function test_an_address_taken_while_pending_shows_a_message(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $this->changeEmail('new@example.com');
+        $this->verifyChange($this->code($user->email));
+        $this->user()->update(['email' => 'new@example.com']);
+
+        $this->verifyChange($this->code('new@example.com'))->assertRedirect(route('user.profile'))
+            ->assertSessionHas('error', 'This email address is already in use. Please choose another one.')->assertSessionMissing('pending_change_type');
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'email' => $user->getOriginal('email')]);
+    }
+
+    public function test_an_email_change_ends_when_the_current_email_changed_meanwhile(): void
+    {
+        foreach ([false, true] as $approved) {
+            foreach (['verify', 'resend'] as $action) {
+                $user = $this->user();
+                $this->actingAs($user);
+                $this->changeEmail('new@example.com');
+                $approved && $this->verifyChange($this->code($user->email));
+                [$code, $sent] = [$this->code(), $this->mails()->count()];
+                $user->update(['email' => "moved{$user->id}@example.com"]);
+
+                $this->post("/account/$action", ['code' => $code])->assertRedirect(route('user.profile'))
+                    ->assertSessionHas('error', 'Your account email has changed since this request. Please start again.')->assertSessionMissing('pending_change_type');
+                $this->assertCount($sent, $this->mails());
+                $this->assertSame("moved{$user->id}@example.com", $user->fresh()->email);
+            }
+        }
+    }
+
+    public function test_an_approved_email_change_survives_a_failed_second_email(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $this->changeEmail('new@example.com');
+        $code = $this->code();
+        $this->breakMail();
+        $this->verifyChange($code)->assertRedirect('/account/verify')->assertSessionHasErrors('email');
+        $this->assertSame($user->email, $user->fresh()->email);
+
+        config(['mail.mailers.array' => ['transport' => 'array']]);
+        Mail::purge('array');
+        $this->post('/account/resend')->assertSessionHas('status');
+        $this->assertSame([1, 1], [$this->mails()->count(), $this->mailsTo('new@example.com')]);
+        $this->verifyChange($this->code())->assertSessionHas('success');
+        $this->assertSame('new@example.com', $user->fresh()->email);
+    }
+
     public function test_2fa_setup_limits_guesses_and_logs_no_code(): void
     {
         $user = $this->user();
