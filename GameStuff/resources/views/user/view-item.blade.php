@@ -13,8 +13,6 @@
         $isOwnItem = $user?->id === $item->user_id;
         $showBuyForm = $user && !$isOwnItem && $user->steam_id && !$user->trade_disabled;
         $viewSessionId = uniqid('view_', true);
-        $averageRating = $seller->ratingsReceived()->avg('rating') ?? 0;
-        $ratingCount = $seller->ratingsReceived()->count();
     }
 @endphp
 
@@ -59,37 +57,14 @@
     @else
         <x-item-details :item="$item" :game="$gameName">
             <x-slot:seller>
-                <div class="seller">
-                    <span class="icon-btn profile-circle" aria-hidden="true">
-                        {{ Str::upper(Str::substr($seller->username, 0, 1)) }}
-                        @if ($seller->profile?->profile_picture)
-                            <img src="{{ asset('storage/' . $seller->profile->profile_picture) }}" alt="" onerror="this.remove()">
-                        @endif
-                    </span>
-                    <div>
-                        <span class="muted">Seller</span>
-                        @auth
-                            <a href="{{ route('profile.public', $seller->username) }}">{{ $seller->username }}</a>
-                        @else
-                            <a href="{{ route('login') }}" onclick="document.getElementById('sellerLoginModal').showModal(); return false">{{ $seller->username }}</a>
-                        @endauth
-                        <p>
-                            <span class="stars" aria-hidden="true">★★★★★<span id="sellerStars" style="width: {{ $averageRating * 20 }}%">★★★★★</span></span>
-                            <span id="sellerRating">{{ number_format($averageRating, 1) }}/5 ({{ $ratingCount }} {{ Str::plural('rating', $ratingCount) }})</span>
-                        </p>
-                    </div>
-                </div>
-                @if ($user && !$isOwnItem)
-                    <div role="group" aria-labelledby="rateLabel">
-                        <p id="rateLabel">Rate this seller:</p>
-                        <div class="button-row">
-                            @for ($i = 1; $i <= 5; $i++)
-                                <button type="button" class="icon-btn item-rate-star" data-rating="{{ $i }}" aria-label="{{ $i }} {{ Str::plural('star', $i) }}">{{ $i }} ★</button>
-                            @endfor
-                        </div>
-                        <p role="status" id="ratingStatus"></p>
-                    </div>
-                @endif
+                <x-seller-rating :seller="$seller">
+                    <span class="muted">Seller</span>
+                    @auth
+                        <a href="{{ route('profile.public', $seller->username) }}">{{ $seller->username }}</a>
+                    @else
+                        <a href="{{ route('login') }}" onclick="document.getElementById('sellerLoginModal').showModal(); return false">{{ $seller->username }}</a>
+                    @endauth
+                </x-seller-rating>
             </x-slot:seller>
 
             <p class="muted" id="viewerCount" hidden></p>
@@ -326,46 +301,6 @@
             window.addEventListener('beforeunload', () => {
                 navigator.sendBeacon('/api/item-view/leave', new Blob([viewSession], { type: 'application/json' }));
             });
-
-            // Seller rating
-            const sellerId = @json($seller->id);
-
-            function loadRating() {
-                fetch(`/user/${sellerId}/average-rating`)
-                    .then(res => res.json())
-                    .then(({ average_rating: average, total_ratings: total }) => {
-                        document.getElementById('sellerStars').style.width = `${average * 20}%`;
-                        document.getElementById('sellerRating').textContent =
-                            `${average.toFixed(1)}/5 (${total} rating${total !== 1 ? 's' : ''})`;
-                    })
-                    .catch(err => console.error('Failed to load the rating:', err));
-            }
-            loadRating();
-
-            const starButtons = document.querySelectorAll('.item-rate-star');
-            starButtons.forEach(button => button.addEventListener('click', () => {
-                const status = document.getElementById('ratingStatus');
-                starButtons.forEach(btn => btn.disabled = true);
-
-                fetch('{{ route('user.rate') }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({ rating: button.dataset.rating, seller_id: sellerId })
-                })
-                    .then(res => res.json())
-                    .then(data => {
-                        status.textContent = data.message || 'Error submitting rating.';
-                        if (data.success) loadRating();
-                    })
-                    .catch(err => {
-                        console.error(err);
-                        status.textContent = 'Error submitting rating.';
-                    })
-                    .finally(() => starButtons.forEach(btn => btn.disabled = false));
-            }));
         </script>
     @endif
 </x-layout>
