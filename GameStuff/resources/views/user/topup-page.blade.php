@@ -6,26 +6,30 @@
     @endif
 
     <section class="balance stats" aria-label="Your balance">
+        <x-coin class="pile" />
         <div>
             Ready to spend
-            <strong class="balance-value">{{ number_format(auth()->user()->gs_coins ?? 0) }}</strong>
+            <span class="price big"><x-coin /><strong class="balance-value">{{ number_format(auth()->user()->gs_coins ?? 0) }}</strong> <span class="visually-hidden">GSCoins</span></span>
         </div>
         <div>
             On hold
-            <strong class="stat-value">{{ number_format(auth()->user()->locked_gscoins ?? 0) }}</strong>
+            <span class="price"><x-coin /><strong class="stat-value">{{ number_format(auth()->user()->locked_gscoins ?? 0) }}</strong> <span class="visually-hidden">GSCoins</span></span>
         </div>
         <a href="{{ route('cashout.create') }}" class="btn">Cash out to GCash</a>
     </section>
 
-    <div class="chart-grid">
+    <div class="wallet-grid">
         <form id="topupForm" class="panel" method="POST" action="{{ route('topup.create-payment') }}">
             @csrf
-            <h2 id="topupTitle">Top up</h2>
+            <div>
+                <h2 id="topupTitle">Top up</h2>
+                <p class="muted">1 peso is 1 GSCoin. Coins arrive once GCash confirms the payment.</p>
+            </div>
             <div class="packs" role="radiogroup" aria-labelledby="topupTitle">
                 @foreach ([100, 200, 500, 1000, 2000] as $pack)
                     <label class="pack">
                         <input type="radio" name="amount" value="{{ $pack }}" @checked($pack === 500)>
-                        <strong>{{ number_format($pack) }}</strong>
+                        <x-coin :amount="$pack" class="price" />
                         PHP {{ number_format($pack) }}
                     </label>
                 @endforeach
@@ -36,13 +40,16 @@
             </label>
             <p class="form-errors" id="payError" role="alert"></p>
             <button type="submit" class="btn primary" id="payButton" disabled>Pay PHP 500 with GCash</button>
-            <p class="muted">1 peso is 1 GSCoin. Coins arrive once GCash confirms the payment.</p>
         </form>
 
-        <section aria-labelledby="activityTitle">
+        <section class="panel" aria-labelledby="activityTitle">
             <h2 id="activityTitle">Recent activity</h2>
             @if ($activity->isEmpty())
-                <p class="muted">No activity yet. Your top-ups, cash-outs and trades will show here.</p>
+                <div class="empty-state">
+                    <x-coin />
+                    <h3>No activity yet.</h3>
+                    <p>Your top-ups, cash-outs and trades will show here.</p>
+                </div>
             @else
                 <ul class="activity">
                     @foreach ($activity as $entry)
@@ -51,7 +58,7 @@
                                 <strong>{{ $entry['title'] }}</strong>
                                 <p class="muted">{{ $entry['detail'] }}, {{ $entry['date']?->format('M j, Y') ?? 'unknown date' }}</p>
                             </div>
-                            <span @class(['amount', 'gained' => $entry['sign'] === '+', 'pending' => $entry['pending']])>{{ $entry['sign'] . number_format($entry['coins']) }}</span>
+                            <span @class(['amount', 'gained' => $entry['sign'] === '+', 'pending' => $entry['pending']])>{{ $entry['sign'] . number_format($entry['coins']) }}<x-coin /> <span class="visually-hidden">GSCoins</span></span>
                         </li>
                     @endforeach
                 </ul>

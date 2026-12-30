@@ -43,16 +43,24 @@
                 <article class="item-card" data-item-id="{{ $item->id }}">
                     <x-rarity-tile :item="$item" class="item-tile">
                         <x-steam-image :item="$item" />
+                        <span class="tag"><x-game-name :appid="$item->appid" /></span>
                     </x-rarity-tile>
                     <h3 class="item-name">{{ $item->name }}</h3>
-                    <p><x-game-name :appid="$item->appid" /></p>
+                    @if ($item->rarity)
+                        <x-rarity-tile :item="$item" tag="p" class="item-rarity">{{ $item->rarity }}</x-rarity-tile>
+                    @endif
                     <p class="item-price">
                         {{ $fieldLabel }}
-                        <strong class="listing-price">{{ number_format($item->$field ?? 0) }}</strong> GSCoins
+                        <span class="price"><x-coin /><strong class="listing-price">{{ number_format($item->$field ?? 0) }}</strong> <span class="visually-hidden">GSCoins</span></span>
                     </p>
                     <p>Status: {{ $section === 'processing' ? 'Processing' : ucfirst($item->bot_status) }}</p>
                     @if ($item->trade_locked_until)
-                        <p>Trade lock: {{ $item->trade_locked_until->format('M j, Y H:i') }}</p>
+                        <p @class(['locked' => $locked])>
+                            @if ($locked)
+                                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 11h12v9H6v-9Zm3 0V8a3 3 0 0 1 6 0v3"/></svg>
+                            @endif
+                            Trade lock: {{ $item->trade_locked_until->format('M j, Y H:i') }}
+                        </p>
                     @endif
                     @if ($item->end_time)
                         <p>End time: {{ $item->end_time->format('M j, Y H:i') }}</p>
@@ -120,7 +128,7 @@
             @csrf
             <input type="hidden" name="item_id">
             <div>
-                <label class="filter-label" for="startingBid">Starting bid in GSCoins</label>
+                <label class="filter-label" for="startingBid"><x-coin /> Starting bid in GSCoins</label>
                 <input type="number" class="filter-input" name="starting_bid" id="startingBid" min="1" step="1" required>
             </div>
             <div>

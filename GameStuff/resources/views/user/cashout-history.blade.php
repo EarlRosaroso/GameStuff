@@ -1,5 +1,10 @@
 <x-layout title="Cash-out history - GameStuff">
-    <h1>Cash-out history</h1>
+    <div class="listing-header">
+        <h1>Cash-out history</h1>
+        @if ($cashouts->isNotEmpty())
+            <a href="{{ route('cashout.create') }}" class="btn">New cash-out</a>
+        @endif
+    </div>
 
     @if ($cashouts->isEmpty())
         <div class="empty-state">
@@ -8,20 +13,7 @@
             <a href="{{ route('cashout.create') }}" class="btn primary">Cash out</a>
         </div>
     @else
-        <div class="history-filter">
-            <div>
-                <label class="filter-label" for="filter">Filter by status</label>
-                <select id="filter" class="filter-select" autocomplete="off">
-                    <option value="all">All statuses</option>
-                    <option value="pending">Pending</option>
-                    <option value="completed">Completed</option>
-                    <option value="rejected">Rejected</option>
-                </select>
-            </div>
-            <a href="{{ route('cashout.create') }}" class="btn">New cash-out</a>
-        </div>
-
-        <div class="stats totals">
+        <div class="totals">
             @foreach (['pending', 'completed', 'rejected'] as $status)
                 <div>
                     <span class="muted">{{ ucfirst($status) }}</span>
@@ -31,7 +23,18 @@
             @endforeach
         </div>
 
-        <p class="muted" id="requestCount" role="status">{{ $cashouts->count() }} {{ Str::plural('request', $cashouts->count()) }}</p>
+        <div class="history-filter">
+            <p class="muted" id="requestCount" role="status">{{ $cashouts->count() }} {{ Str::plural('request', $cashouts->count()) }}</p>
+            <div>
+                <label class="filter-label" for="filter">Filter by status</label>
+                <select id="filter" class="filter-select" autocomplete="off">
+                    <option value="all">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="rejected">Rejected</option>
+                </select>
+            </div>
+        </div>
         <table class="data-table stacked" id="requests">
             <thead>
                 <tr>
