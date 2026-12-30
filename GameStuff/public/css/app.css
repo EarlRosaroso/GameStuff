@@ -85,7 +85,8 @@ a:hover {
 
 button,
 input,
-select {
+select,
+textarea {
     color: inherit;
     font: inherit;
 }
@@ -868,6 +869,7 @@ dialog.modal:not([open]) {
     background: var(--surface);
 }
 
+.panel .item-rate-star,
 .panel .btn:not(.primary) {
     background: #413a44;
 }
@@ -1242,6 +1244,41 @@ dialog.modal:not([open]) {
 
 .terms ul {
     margin: 0;
+}
+
+/* Profile */
+.profile {
+    max-width: 640px;
+    overflow-wrap: anywhere;
+}
+
+.profile .profile-circle,
+.profile form img {
+    width: 96px;
+    height: 96px;
+    border-radius: var(--radius-lg);
+    font-size: 38px;
+    object-fit: cover;
+}
+
+.profile .bio {
+    white-space: pre-line;
+}
+
+.profile summary {
+    padding: 10px 0;
+    cursor: pointer;
+}
+
+.filter-input[type='file'] {
+    padding: 8px;
+}
+
+textarea.filter-input {
+    display: block;
+    height: auto;
+    padding: 10px 12px;
+    resize: vertical;
 }
 
 /* Guest home */

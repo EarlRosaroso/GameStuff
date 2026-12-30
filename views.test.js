@@ -217,7 +217,7 @@ test('user-listings: relisting uses the starting bid that was just saved', async
 
 // --- SIGN-IN PAGES: whole scripts run, in the order of the page, with a fake DOM and clock ---
 const scripts = (name) => [...view(name).matchAll(/<script(?: src="{{ asset\('(.*?)'\) }}")?>(.*?)<\/script>/gs)]
-  .map(([, file, code]) => (file ? read(`public/${file}`) : code));
+  .map(([, file, code]) => (file ? read(`public/${file}`) : code.replace(/{{ route\('(.*?)'\) }}/g, '/$1').replace('@json($seller->id)', '7')));
 
 function field(id, pattern) {
   return {
@@ -229,11 +229,7 @@ function field(id, pattern) {
   };
 }
 
-// fields: the pattern of each field by its id. ids: the other elements that the test looks at
-function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /^\d{6}$/, password: /./ }, ids = {}) {
-  const inputs = Object.entries(fields).map(([id, pattern]) => field(id, pattern));
-  const button = { disabled: false, textContent: 'Verify', dataset: { busy: 'Verifying...' } };
-  const reveal = { ...element(), textContent: 'Show', dataset: { reveals: 'password' } };
+function fakeForm(inputs, button) {
   const form = {
     ...element(), sent: 0, querySelector: () => button, querySelectorAll: () => inputs.filter((input) => !input.disabled),
     requestSubmit(submitter = null) {
@@ -242,6 +238,15 @@ function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /
       if (!defaultPrevented) form.sent++;
     },
   };
+  return form;
+}
+
+// fields: the pattern of each field by its id. ids: the other elements that the test looks at. more: other elements by selector
+function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /^\d{6}$/, password: /./ }, ids = {}, more = {}) {
+  const inputs = Object.entries(fields).map(([id, pattern]) => field(id, pattern));
+  const button = { disabled: false, textContent: 'Verify', dataset: { busy: 'Verifying...' } };
+  const reveal = { ...element(), textContent: 'Show', dataset: { reveals: 'password' } };
+  const form = fakeForm(inputs, button);
   const elements = { registerForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
   const main = element();
   const timers = [];
@@ -250,7 +255,7 @@ function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /
     document: {
       querySelector: () => main,
       getElementById: (id) => (elements[id] ??= element()),
-      querySelectorAll: (selector) => ({ '[data-error]': inputs, '[data-reveals]': [reveal], 'main form': [form] })[selector],
+      querySelectorAll: (selector) => ({ '[data-error]': inputs, '[data-reveals]': [reveal], 'main form': [form], ...more })[selector],
     },
   });
   vm.runInContext('Date.now = () => now', context);
@@ -463,6 +468,116 @@ test('auth/register: the terms must be read to the end before the form is sent, 
     type(value, password);
     assert.strictEqual(strengthText.textContent, `${text} password`);
   }
+});
+
+test('2fa-setup: sending, resending and the countdown', async () => {
+  const text = () => ({ set innerHTML(html) { throw new Error(`HTML written: ${html}`); } });
+  const [sendButton, startButton, email] = [{ textContent: 'Send' }, field('startButton'), field('email', /^\S+@\S+$/)];
+  const emailForm = fakeForm([email], sendButton);
+  const page = signInPage(scripts('user/profile/2fa-setup'), { code: /^\d{6}$/ },
+    { sendButton, startButton, email, emailForm, targetEmail: text(), sendError: text(), resendError: text() }, { 'main form': [emailForm] });
+  const { context, code, sendError, resendError, targetEmail, timers } = page;
+  const get = context.document.getElementById;
+  const resendButton = get('resendButton');
+  resendButton.textContent = 'Resend code';
+  const settled = () => new Promise(setImmediate);
+  const shown = () => [1, 2, 3].filter((step) => !get(`step${step}`).hidden);
+  const requests = [];
+  const answer = (json) => async (url, { method, headers, body }) => {
+    assert.deepStrictEqual([method, headers.Accept, body.form], ['POST', 'application/json', emailForm]); // the form holds the token and the email
+    requests.push(url);
+    return { json };
+  };
+  Object.assign(context, { now: 1000000, console: { error() {} }, FormData: class { constructor(form) { this.form = form; } } });
+
+  context.showStep(2);
+  assert.deepStrictEqual([shown(), get('stepText').textContent, email.focused], [[2], 'Step 2 of 3', true]);
+  emailForm.requestSubmit(); // Enter in an empty field
+  assert.deepStrictEqual([requests, emailForm.sent, page.message('email')], [[], 0, 'Wrong email']);
+
+  email.value = ' Me@Example.com ';
+  const failed = 'Failed to send verification code. Please try again.';
+  const refused = [
+    ...HOSTILE.map((message) => [answer(async () => ({ success: false, message })), message]),
+    [answer(async () => ({ message: 'CSRF token mismatch.' })), failed],
+    [answer(async () => JSON.parse('<html>')), failed],
+    [async () => { throw new TypeError('offline'); }, failed],
+  ];
+  for (const [submit, button, problem, label] of [[() => emailForm.requestSubmit(), sendButton, sendError, 'Send'], [() => resendButton.click(), resendButton, resendError, 'Resend code']]) {
+    for (const [fetch, message] of refused) {
+      context.fetch = fetch;
+      submit();
+      assert.deepStrictEqual([button.disabled, button.textContent, problem.textContent], [true, 'Sending...', '']);
+      await settled();
+      assert.deepStrictEqual([problem.textContent, button.disabled, button.textContent, shown()], [message, false, label, [2]]);
+    }
+  }
+
+  requests.length = 0;
+  context.fetch = answer(async () => ({ success: true, email: HOSTILE[0] }));
+  emailForm.requestSubmit();
+  await settled();
+  assert.deepStrictEqual([requests, emailForm.sent, email.value], [['/two-factor.send-code'], 0, 'me@example.com']); // once, and not by the browser
+  assert.deepStrictEqual([shown(), code.focused, targetEmail.textContent], [[3], true, HOSTILE[0]]);
+  assert.deepStrictEqual([sendButton.disabled, resendButton.disabled, resendButton.textContent], [false, true, 'Resend in 60s']);
+
+  context.now += 20000; // back, and sent again: both countdowns show the new end
+  emailForm.requestSubmit();
+  await settled();
+  context.now += 45000;
+  timers.splice(0).forEach((run) => {
+    run();
+    assert.deepStrictEqual([resendButton.disabled, resendButton.textContent], [true, 'Resend in 15s']);
+  });
+  context.now += 15000;
+  timers.splice(0).forEach((run) => run());
+  assert.deepStrictEqual([resendButton.disabled, timers.length], [false, 0]);
+
+  await resendButton.click();
+  assert.deepStrictEqual([requests.at(-1), get('resendStatus').textContent, resendButton.textContent], ['/two-factor.resend-code', 'New verification code sent!', 'Resend in 60s']);
+});
+
+test('profile: the picture check, the preview and Cancel', () => {
+  const picture = { ...field('profile_picture', /./), accept: 'image/jpeg,image/png,image/gif' };
+  const { context, picturePreview, cancelStatus, editProfileForm, message } = signInPage(scripts('user/profile/profile'), {},
+    { profile_picture: picture, picturePreview: { hidden: true }, cancelStatus: element(), editProfileForm: element() });
+  context.URL = { createObjectURL: (file) => `blob:${file.type}` };
+  const choose = (type, size = 5 * 1024 * 1024) => {
+    Object.assign(picture, { value: 'x', files: type ? [{ type, size }] : [] });
+    picture.change();
+    return [message('profile_picture'), picture.value, picturePreview.hidden];
+  };
+  assert.deepStrictEqual(choose('image/png'), ['', 'x', false]);
+  assert.strictEqual(picturePreview.src, 'blob:image/png');
+  assert.deepStrictEqual(choose('image/png', 5 * 1024 * 1024 + 1), ['File size must be less than 5MB', '', true]);
+  assert.deepStrictEqual(choose('image/svg+xml'), ['Please select a valid image file (JPG, PNG, GIF)', '', true]);
+  editProfileForm.reset();
+  assert.deepStrictEqual([message('profile_picture'), cancelStatus.textContent], ['', 'Changes cancelled. Form has been reset to original values.']);
+  choose('image/gif');
+  editProfileForm.reset();
+  assert.strictEqual(picturePreview.hidden, true);
+  assert.deepStrictEqual(choose(null), ['', 'x', true]); // the choice was cancelled
+});
+
+test('seller-rating: a rating is sent once and the new average is shown', async () => {
+  const stars = [1, 2].map((rating) => ({ ...element(), dataset: { rating } }));
+  const { context } = signInPage(scripts('components/seller-rating'), {}, {}, { '.item-rate-star': stars });
+  const get = context.document.getElementById;
+  const rate = async (reply) => {
+    const requests = [];
+    context.fetch = async (url, options) => { requests.push([url, options?.body]); return { json: async () => (options ? reply() : { average_rating: 4.5, total_ratings: 2 }) }; };
+    stars[1].click();
+    assert.ok(stars.every((star) => star.disabled));
+    await new Promise(setImmediate);
+    assert.ok(stars.every((star) => !star.disabled));
+    return requests;
+  };
+  context.console = { error() {} };
+  assert.strictEqual((await rate(() => JSON.parse('<html>'))).length, 1);
+  assert.strictEqual(get('ratingStatus').textContent, 'Error submitting rating.');
+  assert.deepStrictEqual(await rate(() => ({ success: true, message: HOSTILE[0] })), [['/user.rate', '{"rating":2,"seller_id":7}'], ['/user/7/average-rating', undefined]]);
+  assert.deepStrictEqual([get('ratingStatus').textContent, get('ratingStatus').innerHTML], [HOSTILE[0], '']);
+  assert.deepStrictEqual([get('sellerRating').textContent, get('sellerStars').style.width], ['4.5/5 (2 ratings)', '90%']);
 });
 
 // --- DASHBOARD SEARCH: the real code, with a fake $.get, DOM and timers ---
