@@ -1,8 +1,35 @@
 <x-layout title="GameStuff - Market" search>
-    <h1>Market</h1>
+    <h1 class="visually-hidden">Market</h1>
     @if (session('error'))
         <p class="notice error" role="alert">{{ session('error') }}</p>
     @endif
+
+    @php
+        $endingSoon = $AuctionItems->filter(fn ($item) => $item->end_time?->isFuture())->sortBy('end_time')->take(3);
+    @endphp
+    @if ($endingSoon->isNotEmpty())
+        <section class="ending-soon" aria-label="Auctions ending soon">
+            @foreach ($endingSoon as $item)
+                <x-item-card :item="$item" ending-soon :large="$loop->first" />
+            @endforeach
+        </section>
+    @endif
+
+    <div class="game-banners" role="group" aria-label="Filter market items by game">
+        @foreach ([730 => 'Counter-Strike 2', 570 => 'Dota 2'] as $appid => $game)
+            @php
+                $gameItems = $ListedItems->where('appid', $appid);
+                $pictured = $gameItems->firstWhere('icon_url');
+            @endphp
+            <button type="button" class="game-banner" data-game="{{ $appid }}" aria-pressed="false" onclick="showGame('{{ $appid }}')">
+                <strong>{{ $game }}</strong>
+                <span>{{ number_format($gameItems->count()) }} {{ Str::plural('item', $gameItems->count()) }}</span>
+                @if ($pictured)
+                    <x-steam-image :item="$pictured" />
+                @endif
+            </button>
+        @endforeach
+    </div>
 
     <div class="nav-row">
         <a class="nav-btn" id="listed-button" href="#listed" aria-current="page">Market items</a>
@@ -32,20 +59,12 @@
     </div>
 
     <div id="listed" class="listing-section active">
-        @php
-            $endingSoon = $AuctionItems->filter(fn ($item) => $item->end_time?->isFuture())->sortBy('end_time')->take(3);
-        @endphp
-        @if ($endingSoon->isNotEmpty())
-            <section class="ending-soon" aria-label="Auctions ending soon">
-                @foreach ($endingSoon as $item)
-                    <x-item-card :item="$item" ending-soon />
-                @endforeach
-            </section>
-        @endif
-
         <div class="listing-header">
             <h2 class="section-title">Market Items</h2>
-            <button type="button" class="filter-modal-btn" id="marketFilterModalBtn">Filter options</button>
+            <div class="button-row">
+                <button type="button" class="btn hidden" id="allGamesBtn" onclick="showGame('all')">All games</button>
+                <button type="button" class="filter-modal-btn" id="marketFilterModalBtn">Filter options</button>
+            </div>
         </div>
 
         <div class="items-grid" id="marketItemsContainer">
@@ -157,7 +176,7 @@
 
                 if (query.length < 2) {
                     searchResults.style.display = 'none';
-                    $('.item-card').show();
+                    showFilteredItems();
                     return;
                 }
 
@@ -181,10 +200,16 @@
                 clearTimeout(searchTimeout);
                 searchBox.value = row.dataset.name;
                 searchResults.style.display = 'none';
-                location.hash = row.dataset.type === 'auction' ? '#auction' : '#listed';
-                showSection(); // hashchange fires too late for the filter below
+                openSection(row.dataset.type === 'auction' ? '#auction' : '#listed');
                 filterItemsBySearch(row.dataset.name);
+                document.querySelector('.nav-row').scrollIntoView();
             });
+
+            document.querySelectorAll('.nav-btn').forEach(tab => tab.addEventListener('click', e => {
+                if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab or window
+                e.preventDefault();
+                openSection(tab.hash);
+            }));
         });
 
         // Filter Modal functions
@@ -206,6 +231,14 @@
         function closeAuctionFilterModal() {
             const modal = document.getElementById('auctionFilterModal');
             modal.classList.add('hidden');
+        }
+
+        // The game banners set the game of the market filter, a second click shows all games again
+        function showGame(appid) {
+            const game = document.getElementById('marketGame');
+            openSection('#listed');
+            game.value = game.value === appid ? 'all' : appid;
+            applyMarketFilters();
         }
 
         // Filter functions for Market Items
@@ -247,7 +280,7 @@
                 
                 // Show/hide item
                 if (shouldShow) {
-                    item.style.display = 'block';
+                    item.style.display = '';
                     visibleItems++;
                 } else {
                     item.style.display = 'none';
@@ -288,6 +321,10 @@
         
         function updateMarketFilterResults(visibleCount, totalCount) {
             const sectionTitle = document.querySelector('#listed .section-title');
+            const game = document.getElementById('marketGame').value;
+
+            document.querySelectorAll('.game-banner').forEach(banner => banner.setAttribute('aria-pressed', banner.dataset.game === game));
+            document.getElementById('allGamesBtn').classList.toggle('hidden', game === 'all');
             
             if (visibleCount === 0) {
                 sectionTitle.textContent = 'No Market Items Match Your Filters';
@@ -345,7 +382,7 @@
                 
                 // Show/hide item
                 if (shouldShow) {
-                    item.style.display = 'block';
+                    item.style.display = '';
                     visibleItems++;
                 } else {
                     item.style.display = 'none';
@@ -405,12 +442,19 @@
         }
 
         // Helper functions
+        // Without a search, only the filters decide what shows
+        function showFilteredItems() {
+            $('.item-card').show();
+            applyMarketFilters();
+            applyAuctionFilters();
+        }
+
         function performSearch(query) {
             const isStale = () => searchBox.value.trim() !== query;
             const showUnavailable = () => {
                 if (isStale()) return;
                 searchResults.innerHTML = '<div class="result-item">Search is unavailable right now</div>';
-                $('.item-card').show();
+                showFilteredItems();
             };
 
             // Only opened here, so a late answer cannot reopen a closed dropdown
@@ -445,7 +489,7 @@
             items.forEach(item => {
                 const itemName = item.querySelector('.item-name').textContent.toLowerCase();
                 if (itemName.includes(query.toLowerCase())) {
-                    item.style.display = 'block';
+                    item.style.display = '';
                     hasMatches = true;
                 } else {
                     item.style.display = 'none';
@@ -467,7 +511,19 @@
             });
         }
 
-        window.addEventListener('hashchange', showSection);
-        showSection();
+        // For links inside the page: opens a section without scrolling to it
+        function openSection(hash) {
+            if (location.hash !== hash) history.pushState(null, '', hash);
+            showSection();
+        }
+
+        // The browser cannot scroll to a section that is still hidden
+        function showAddressedSection() {
+            showSection();
+            document.querySelector('.listing-section.active').scrollIntoView();
+        }
+
+        window.addEventListener('hashchange', showAddressedSection);
+        showAddressedSection();
     </script>
 </x-layout>

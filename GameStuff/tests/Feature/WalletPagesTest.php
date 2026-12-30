@@ -146,7 +146,7 @@ class WalletPagesTest extends CoinTestCase
         $this->payMongoAnswers('succeeded');
         $this->page("/topup/payment-success/{$topUp->id}", $user)
             ->assertSeeInOrder(['1,000', 'GSCoins were added to your wallet.', 'PHP 1,000.00'])
-            ->assertSee('<strong>1,000</strong> GSCoins', false) // the new balance in the header
+            ->assertSee('<strong>1,000</strong> <span class="visually-hidden">GSCoins</span>', false) // the new balance in the header
             ->assertDontSee('shortly');
         $this->assertCoins($user, 1000, 0);
 

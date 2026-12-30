@@ -581,11 +581,12 @@ test('seller-rating: a rating is sent once and the new average is shown', async 
 });
 
 // --- DASHBOARD SEARCH: the real code, with a fake $.get, DOM and timers ---
-function searchPage() {
+// hidden: the names that the market filter hides
+function searchPage(hidden = []) {
   const card = (name) => ({ name, style: {}, querySelector: () => ({ textContent: name }) });
   const sections = Object.entries({ listed: ['AK-47 Redline', 'Dragon Hook'], auction: ['Dragon Lore', 'Karambit'] })
     .map(([id, names]) => {
-      const section = { id, active: id === 'listed', cards: names.map(card), querySelectorAll: () => section.cards };
+      const section = { id, active: id === 'listed', cards: names.map(card), querySelectorAll: () => section.cards, scrollIntoView() {} };
       section.classList = { toggle: (_, on) => { section.active = on; } };
       return section;
     });
@@ -609,13 +610,15 @@ function searchPage() {
   const searchBox = { ...element(), value: '', contains: () => false };
   const searchResults = { ...element(), contains: () => false };
   const location = { hash: '' };
+  const tabs = { scrolled: 0, scrollIntoView() { this.scrolled++; } };
   const context = vm.createContext({
-    $, location, console, window: { addEventListener() {} },
+    applyMarketFilters: () => sections[0].cards.forEach((item) => { if (hidden.includes(item.name)) item.style.display = 'none'; }), applyAuctionFilters() {},
+    $, location, console, window: { addEventListener() {} }, history: { pushState(_, __, hash) { location.hash = hash; } },
     setTimeout: (run) => { timers.set(++timer, run); return timer; },
     clearTimeout: (id) => timers.delete(id),
     document: {
       getElementById: (id) => ({ searchBox, searchResults })[id],
-      querySelector: active,
+      querySelector: (selector) => (selector === '.nav-row' ? tabs : active()),
       querySelectorAll: (selector) => (selector === '.listing-section' ? sections : []),
       addEventListener(event, handler) { this[event] = handler; },
     },
@@ -628,7 +631,7 @@ function searchPage() {
   const wait = () => { const due = [...timers.values()]; timers.clear(); due.forEach((run) => run()); };
   const type = (value) => { searchBox.value = value; searchBox.input.call(searchBox); };
   return {
-    requests, searchBox, searchResults, location, wait, type,
+    requests, searchBox, searchResults, location, tabs, wait, type,
     search(value) { type(value); wait(); return requests.at(-1); },
     lines: () => [...searchResults.innerHTML.matchAll(/<(?:div|button)[^>]*>(.*?)<\/(?:div|button)>/gs)].map(([, html]) => decode(html.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()),
     shown: () => sections.flatMap((section) => section.cards).filter((item) => item.style.display !== 'none').map((item) => item.name),
@@ -691,6 +694,15 @@ test('search: no match, a failed request and success:false', () => {
   }
 });
 
+test('search: without a search, the filters decide what shows', () => {
+  const page = searchPage(['Dragon Hook']);
+  page.search('dragon');
+  page.type('');
+  assert.deepStrictEqual(page.shown(), ['AK-47 Redline', 'Dragon Lore', 'Karambit']);
+  page.search('dragon').error({});
+  assert.deepStrictEqual(page.shown(), ['AK-47 Redline', 'Dragon Lore', 'Karambit']);
+});
+
 test('search: late answers are ignored and do not reopen the dropdown', () => {
   const page = searchPage();
   const old = page.search('dragon');
@@ -720,6 +732,7 @@ test('search: picking an item opens its section and filters by name', () => {
   assert.strictEqual(page.requests.length, 1);
   assert.strictEqual(page.searchBox.value, 'Dragon Lore');
   assert.strictEqual(page.location.hash, '#auction');
+  assert.strictEqual(page.tabs.scrolled, 1); // the items are below the auctions and the banners
   assert.deepStrictEqual(page.shown(), ['Dragon Hook', 'Dragon Lore']); // Dragon Hook: the other section keeps its filter
   assert.ok(!page.open());
   page.pick(1);
@@ -737,6 +750,35 @@ test('search: clicking a message does nothing', () => {
     assert.strictEqual(page.location.hash, '');
     assert.ok(page.open());
   }
+});
+
+test('market: a game banner sets the game of the market filter, a second click shows all games', () => {
+  const card = (appid, price) => ({ style: {}, getAttribute: (name) => ({ 'data-appid': appid, 'data-price': price })[name] });
+  const cards = [card('730', '10'), card('570', '20'), card('730', '30')];
+  const banners = ['730', '570'].map((game) => ({ dataset: { game }, setAttribute(_, value) { this.pressed = value; } }));
+  const allGames = { classList: { toggle(_, hidden) { allGames.hidden = hidden; } } };
+  const title = {};
+  const elements = { marketGame: { value: 'all' }, marketPriceRange: { value: '' }, marketSortBy: { value: 'newest' }, allGamesBtn: allGames };
+  const context = vm.createContext({
+    console: { log() {} }, opened: [], sortMarketItems() {}, closeMarketFilterModal() {}, openSection(hash) { context.opened.push(hash); },
+    document: { getElementById: (id) => elements[id], querySelector: () => title, querySelectorAll: (selector) => (selector === '.game-banner' ? banners : cards) },
+  });
+  const source = view('user/dashboard');
+  vm.runInContext(['showGame', 'applyMarketFilters', 'updateMarketFilterResults'].map((name) => block(source, `function ${name}(`)).join('\n'), context);
+  const state = () => [cards.map((item) => item.style.display !== 'none'), banners.map((banner) => banner.pressed), allGames.hidden, title.textContent];
+
+  context.showGame('730');
+  assert.deepStrictEqual(state(), [[true, false, true], [true, false], false, 'Market Items (2 of 3)']);
+  context.showGame('570');
+  assert.deepStrictEqual(state(), [[false, true, false], [false, true], false, 'Market Items (1 of 3)']);
+  context.showGame('570');
+  assert.deepStrictEqual(state(), [[true, true, true], [false, false], true, 'Market Items']);
+  elements.marketPriceRange.value = '15-40'; // the banner keeps the other filters
+  context.showGame('730');
+  assert.deepStrictEqual(state(), [[false, false, true], [true, false], false, 'Market Items (1 of 3)']);
+  context.showGame('all');
+  assert.deepStrictEqual(state()[0], [false, true, true]);
+  assert.deepStrictEqual([...new Set(context.opened)], ['#listed']);
 });
 
 // --- OTHER PAGES: only the expression that builds the HTML runs ---

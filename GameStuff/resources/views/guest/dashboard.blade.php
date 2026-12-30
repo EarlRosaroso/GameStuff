@@ -180,7 +180,7 @@
                 
                 // Show/hide item
                 if (shouldShow) {
-                    item.style.display = 'block';
+                    item.style.display = '';
                     visibleItems++;
                 } else {
                     item.style.display = 'none';
@@ -316,7 +316,7 @@
                         
                         // Show/hide item
                         if (shouldShow) {
-                            item.style.display = 'block';
+                            item.style.display = '';
                             visibleItems++;
                         } else {
                             item.style.display = 'none';
@@ -367,7 +367,7 @@
                 items.forEach(item => {
                     const itemName = item.querySelector('.item-name').textContent.toLowerCase();
                     if (itemName.includes(query.toLowerCase())) {
-                        item.style.display = 'block';
+                        item.style.display = '';
                         hasMatches = true;
                     } else {
                         item.style.display = 'none';
@@ -382,7 +382,7 @@
             function showAllItems() {
                 const items = document.querySelectorAll('.item-card');
                 items.forEach(item => {
-                    item.style.display = 'block';
+                    item.style.display = '';
                 });
             }
         });

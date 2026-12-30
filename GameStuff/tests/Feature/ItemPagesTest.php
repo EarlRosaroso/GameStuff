@@ -23,7 +23,7 @@ class ItemPagesTest extends CoinTestCase
             ->assertSee('Sign in to purchase')
             ->assertSee('id="sellerLoginModal"', false)
             ->assertSeeInOrder(['1,250', '★ Covert Knife', $seller->username, '4.0/5 (1 rating)', '<li>Knife</li>', '<li>Factory New</li>', 'A sharp one.'], false)
-            ->assertSee('background: #a03038', false)
+            ->assertSee('--rarity: #d03a45', false)
             ->assertDontSee('id="buyForm"', false)
             ->assertDontSee('Rate this seller');
 

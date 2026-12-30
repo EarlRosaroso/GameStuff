@@ -7,7 +7,7 @@
 
 {{-- The picture and the stars; the slot holds the name --}}
 <div class="seller">
-    <span class="icon-btn profile-circle" aria-hidden="true">
+    <span class="icon-btn avatar" aria-hidden="true">
         {{ Str::upper(Str::substr($seller->username, 0, 1)) }}
         @if ($seller->profile?->profile_picture)
             <img src="{{ asset('storage/' . $seller->profile->profile_picture) }}" alt="" onerror="this.remove()">

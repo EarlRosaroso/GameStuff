@@ -1,6 +1,7 @@
 @props(['href'])
 
+{{-- public/favicon.svg is this drawing with a red centre --}}
 <a class="brand" href="{{ $href }}">
-    <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28"><path d="M0 0h28v18L18 28H0Z" fill="#c42b48"/><path d="M20 10V7H8v14h12v-7h-6" fill="none" stroke="#fff" stroke-width="3"/></svg>
-    GameStuff
+    <svg aria-hidden="true" width="34" height="34" viewBox="0 0 32 32"><path d="M26 9.8 16 4 5.6 10v12L16 28l10.4-6v-6H17" fill="none" stroke="#e0294d" stroke-width="5"/><path d="m16 12.6 3.4 3.4-3.4 3.4-3.4-3.4Z" fill="#fff"/></svg>
+    <span>Game<b>Stuff</b></span>
 </a>

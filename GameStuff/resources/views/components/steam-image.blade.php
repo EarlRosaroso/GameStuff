@@ -13,16 +13,22 @@
                 delete img.dataset[next]; // each address is tried once
             } else {
                 img.onerror = null;
-                img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><text x="50%" y="50%" dy=".35em" fill="#fff" font-family="sans-serif" font-size="16" text-anchor="middle">No image</text></svg>');
+                img.className = 'item-image';
+                img.src = @json(asset('no-picture.svg'));
             }
         }
     </script>
 @endonce
 
-<img src="https://steamcommunity-a.akamaihd.net/{{ $image }}"
-    alt=""
-    class="item-image"
-    data-fallback1="https://community.cloudflare.steamstatic.com/{{ $image }}"
-    data-fallback2="http://cdn.steamcommunity.com/{{ $image }}"
-    data-fallback3="{{ $item->full_icon_url }}"
-    onerror="handleImageError(this)">
+@if ($item->icon_url || $item->full_icon_url)
+    {{-- Dota 2 pictures come with a background --}}
+    <img src="https://steamcommunity-a.akamaihd.net/{{ $image }}"
+        alt=""
+        @class(['item-image', 'item-image-full' => $item->appid == 570])
+        data-fallback1="https://community.cloudflare.steamstatic.com/{{ $image }}"
+        data-fallback2="http://cdn.steamcommunity.com/{{ $image }}"
+        data-fallback3="{{ $item->full_icon_url }}"
+        onerror="handleImageError(this)">
+@else
+    <img src="{{ asset('no-picture.svg') }}" alt="" class="item-image">
+@endif
