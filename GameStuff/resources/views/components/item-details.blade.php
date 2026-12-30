@@ -10,43 +10,59 @@
     </x-rarity-tile>
 
     <div class="item-side">
-        <h1>{{ $item->name }}</h1>
-        {{ $slot }}
-    </div>
-
-    <div class="item-facts">
-        <dl class="facts">
-            <div>
-                <dt>Game</dt>
-                <dd>{{ $game }}</dd>
+        <div class="panel item-main">
+            <div class="item-head">
+                <h1 @class(['long-name' => Str::length($item->name) > 30])>{{ str_replace(' | ', "\u{A0}| ", $item->name) }}</h1>
+                <dl>
+                    <dt class="visually-hidden">Game</dt>
+                    <dd>{{ $game }}</dd>
+                    <dt class="visually-hidden">Rarity</dt>
+                    <x-rarity-tile :item="$item" tag="dd" class="item-rarity">{{ $item->rarity ?? 'Unknown' }}</x-rarity-tile>
+                </dl>
             </div>
-            <div>
-                <dt>Rarity</dt>
-                <dd>{{ $item->rarity ?? 'Unknown' }}</dd>
-            </div>
-            @empty ($seller)
-                <div>
-                    <dt>Seller</dt>
-                    <dd><a href="{{ auth()->check() ? route('profile.public', $item->user->username) : route('login') }}">{{ $item->user->username }}</a></dd>
+            {{ $slot }}
+        </div>
+        <div class="panel">
+            @isset ($seller)
+                {{ $seller }}
+            @else
+                <div class="seller">
+                    <span class="icon-btn avatar" aria-hidden="true">{{ Str::upper(Str::substr($item->user->username, 0, 1)) }}</span>
+                    <div>
+                        <p class="muted">Seller</p>
+                        <a href="{{ auth()->check() ? route('profile.public', $item->user->username) : route('login') }}">{{ $item->user->username }}</a>
+                    </div>
                 </div>
-            @endempty
-        </dl>
-        {{ $seller ?? '' }}
-
-        <h2>Tags</h2>
-        <ul class="tags">
-            @forelse (array_filter(array_map('trim', explode(',', $item->tags ?? ''))) as $tag)
-                <li>{{ $tag }}</li>
-            @empty
-                <li>None</li>
-            @endforelse
-        </ul>
-
-        @if ($item->lore)
-            <h2>Description</h2>
-            <p>{{ $item->lore }}</p>
-        @endif
+            @endisset
+        </div>
     </div>
+
+    <div class="panel item-facts">
+        <h2>Item details</h2>
+        <dl class="facts">
+            {{ $facts }}
+            <div class="wide">
+                <dt>Tags</dt>
+                <dd>
+                    <ul class="tags">
+                        @forelse (array_filter(array_map('trim', explode(',', $item->tags ?? ''))) as $tag)
+                            <li>{{ $tag }}</li>
+                        @empty
+                            <li>None</li>
+                        @endforelse
+                    </ul>
+                </dd>
+            </div>
+            @if ($item->lore)
+                <div class="wide">
+                    <dt>Description</dt>
+                    <dd>{{ $item->lore }}</dd>
+                </div>
+            @endif
+        </dl>
+    </div>
+
+    {{ $bids ?? '' }}
 </div>
 
 <x-modal id="imageZoomModal" :title="$item->name" class="zoom">

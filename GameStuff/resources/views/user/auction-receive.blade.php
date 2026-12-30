@@ -6,16 +6,15 @@
 <x-layout :title="($won ? 'Auction Won: ' : 'Auction: ') . $item->name . ' - GameStuff'">
     <x-item-details :item="$item" :game="$gameName">
         @if ($won)
-            <p>Congratulations! You won this auction.</p>
-            <div class="stats">
+            <p class="notice">Congratulations! You won this auction.</p>
+            <div class="deal">
                 <div>
-                    <span class="muted">Final winning bid</span>
-                    <strong class="stat-value">{{ number_format($item->current_bid ?? 0) }}</strong>
-                    GSCoins
+                    Final winning bid
+                    <strong class="price"><x-coin />{{ number_format($item->current_bid ?? 0) }} <span class="visually-hidden">GSCoins</span></strong>
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="stack">
                 @if ($delivered)
                     <h2>Item already received</h2>
                     <p>Your item has been successfully delivered to your inventory.</p>
@@ -28,8 +27,15 @@
                     </form>
                 @endif
             </div>
+        @else
+            <div class="stack">
+                <p>This page is where the winner of the auction claims the item. See the auction page for its bids and result.</p>
+                <a href="{{ route('auction.show', $item->id) }}" class="btn primary">View auction</a>
+            </div>
+        @endif
 
-            <dl class="facts">
+        <x-slot:facts>
+            @if ($won)
                 <div>
                     <dt>Your status</dt>
                     <dd>Winner</dd>
@@ -42,13 +48,13 @@
                     <dt>Bot status</dt>
                     <dd>{{ ucfirst($item->bot_status) }}</dd>
                 </div>
-            </dl>
-        @else
-            <div class="panel">
-                <p>This page is where the winner of the auction claims the item. See the auction page for its bids and result.</p>
-                <a href="{{ route('auction.show', $item->id) }}" class="btn primary">View auction</a>
-            </div>
-        @endif
+            @else
+                <div>
+                    <dt>Starting bid</dt>
+                    <dd><strong class="price"><x-coin />{{ number_format($item->starting_bid) }} <span class="visually-hidden">GSCoins</span></strong></dd>
+                </div>
+            @endif
+        </x-slot:facts>
     </x-item-details>
 
     @if ($won && !$delivered)
