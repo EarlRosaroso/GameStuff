@@ -22,7 +22,8 @@ class ItemPagesTest extends CoinTestCase
             ->assertSee('app-guest')
             ->assertSee('Sign in to purchase')
             ->assertSee('id="sellerLoginModal"', false)
-            ->assertSeeInOrder(['1,250', '★ Covert Knife', $seller->username, '4.0/5 (1 rating)', '<li>Knife</li>', '<li>Factory New</li>', 'A sharp one.'], false)
+            ->assertSeeInOrder(['★ Covert Knife', '1,250', $seller->username, '4.0/5 (1 rating)', '<li>Knife</li>', '<li>Factory New</li>', 'A sharp one.'], false)
+            ->assertSeeInOrder(['<dt>Listed</dt>', now()->format('M j, Y')], false)
             ->assertSee('--rarity: #d03a45', false)
             ->assertDontSee('id="buyForm"', false)
             ->assertDontSee('Rate this seller');
@@ -84,6 +85,7 @@ class ItemPagesTest extends CoinTestCase
         $this->page($this->auctionUrl(), $bidder)
             ->assertSeeInOrder(['Current bid', '2,350', 'Ends in', '5h 12m'])
             ->assertSee('action="' . route('auction.place-bid', $auction->id) . '"', false)
+            ->assertSee('<span id="auction-current-bid">2,350</span> <span class="visually-hidden">GSCoins</span>', false) // a live update keeps the coin
             ->assertSee('min="2351"', false)
             ->assertSeeInOrder(['data-step="50"', 'data-step="100"', 'data-step="250"'], false)
             ->assertSee('I understand that this amount will be locked and cannot be used for other purchases.')

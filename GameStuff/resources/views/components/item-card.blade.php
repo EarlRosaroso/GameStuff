@@ -69,7 +69,7 @@
         @if ($isAuction)
             Ends {{ $item->end_time?->format('M j, Y, g:i a') ?? 'N/A' }}
         @else
-            Listed {{ $item->trade_locked_until?->format('M j, Y') ?? 'N/A' }}
+            Listed {{ $item->created_at->format('M j, Y') }}
         @endif
     </p>
     @guest

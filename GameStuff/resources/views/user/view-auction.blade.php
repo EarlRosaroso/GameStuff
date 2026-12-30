@@ -14,25 +14,23 @@
     </x-slot:head>
 
     <x-item-details :item="$item" :game="$gameName">
-        <div class="stats">
+        <div class="deal">
             <div>
-                <span class="muted">{{ !$ended ? 'Current bid' : ($item->winner ? 'Winning bid' : 'Starting bid') }}</span>
-                <strong class="stat-value" id="auction-current-bid">{{ number_format($currentBid) }}</strong>
-                GSCoins
+                {{ !$ended ? 'Current bid' : ($item->winner ? 'Winning bid' : 'Starting bid') }}
+                <strong class="price"><x-coin /><span id="auction-current-bid">{{ number_format($currentBid) }}</span> <span class="visually-hidden">GSCoins</span></strong>
             </div>
-            <div>
-                <span class="muted">{{ $ended ? 'Status' : 'Ends in' }}</span>
+            <div class="deal-time">
                 @if ($ended)
-                    <strong class="stat-value">Ended</strong>
+                    Status <strong class="feature-time">Ended</strong>
                 @else
-                    <strong class="stat-value"><x-time-left :end="$item->end_time" /></strong>
-                    {{ $item->end_time->format('F j, Y, g:i a') }}
+                    Ends in <strong class="feature-time"><x-time-left :end="$item->end_time" /></strong>
+                    <span class="muted">{{ $item->end_time->format('F j, Y, g:i a') }}</span>
                 @endif
             </div>
         </div>
 
         @if ($ended)
-            <div class="panel">
+            <div class="stack">
                 <h2>Auction ended</h2>
                 @if ($item->winner)
                     <p>Congratulations to <strong>{{ $item->winner->username }}</strong> who won this item with a bid of {{ number_format($currentBid) }} GSCoins!</p>
@@ -42,26 +40,26 @@
                 <p class="muted">No further bids can be placed.</p>
             </div>
         @elseif (!$user)
-            <div class="panel">
+            <div class="stack">
                 <p>Please sign in to place a bid.</p>
                 <a href="{{ route('login') }}" class="btn primary">Sign in</a>
                 <a href="{{ route('register') }}" class="btn">Create account</a>
             </div>
         @elseif (!$user->steam_id)
-            <div class="panel">
+            <div class="stack">
                 <p>You need to link your GameStuff account to Steam before bidding.</p>
                 <a href="{{ route('steam.login') }}" class="btn primary">Connect Steam</a>
             </div>
         @elseif ($user->trade_disabled)
-            <div class="panel">
+            <div class="stack">
                 <p>You are trade banned until {{ $user->trade_ban_ends_at?->format('M d, Y H:i') ?? 'an unknown time' }}.</p>
             </div>
         @elseif ($user->id === $item->user_id)
-            <div class="panel">
+            <div class="stack">
                 <p>You cannot bid on your own auction.</p>
             </div>
         @else
-            <form id="auction-bidForm" class="panel" method="POST" action="{{ route('auction.place-bid', $item->id) }}">
+            <form id="auction-bidForm" class="stack" method="POST" action="{{ route('auction.place-bid', $item->id) }}">
                 @csrf
                 <label for="auction-bidAmount"><strong>Your bid in GSCoins</strong></label>
                 <div class="button-row">
@@ -72,7 +70,7 @@
                     @endforeach
                 </div>
                 <p class="muted" id="auction-bidHint">Minimum bid: <span id="auction-minBid">{{ number_format($currentBid + 1) }}</span> GSCoins</p>
-                <p>Placing a bid will lock the entered amount of your GSCoins until you are outbid or win the auction.</p>
+                <p class="muted">Placing a bid will lock the entered amount of your GSCoins until you are outbid or win the auction.</p>
                 <label class="check">
                     <input type="checkbox" id="auction-ackCheckbox" autocomplete="off">
                     I understand that this amount will be locked and cannot be used for other purchases.
@@ -82,21 +80,33 @@
             </form>
         @endif
 
-        <h2>Leaderboard</h2>
-        <div id="auction-leaderboard-rows">
-            <p class="muted">{{ $user ? 'Loading leaderboard...' : 'Sign in to see the leaderboard.' }}</p>
-        </div>
+        <x-slot:facts>
+            <div>
+                <dt>Starting bid</dt>
+                <dd><strong class="price"><x-coin />{{ number_format($item->starting_bid) }} <span class="visually-hidden">GSCoins</span></strong></dd>
+            </div>
+        </x-slot:facts>
 
-        <h2 id="auction-historyTitle">Bid history</h2>
-        <div id="auction-bidHistory" role="log" aria-live="polite" aria-labelledby="auction-historyTitle" tabindex="0">
-            @foreach ($bids->reverse() as $bid)
-                <div @class(['auction-bid-entry', 'your-bid' => $bid->user_id === auth()->id()])>
-                    <span class="bid-user">{{ $bid->user->username }}</span>
-                    <span class="muted">{{ $bid->created_at->format('M d, H:i') }}</span>
-                    <strong>{{ number_format($bid->amount) }}</strong>
+        <x-slot:bids>
+            <section class="panel">
+                <h2>Leaderboard</h2>
+                <div id="auction-leaderboard-rows">
+                    <p class="muted">{{ $user ? 'Loading leaderboard...' : 'Sign in to see the leaderboard.' }}</p>
                 </div>
-            @endforeach
-        </div>
+            </section>
+            <section class="panel">
+                <h2 id="auction-historyTitle">Bid history</h2>
+                <div id="auction-bidHistory" role="log" aria-live="polite" aria-labelledby="auction-historyTitle" tabindex="0">
+                    @foreach ($bids->reverse() as $bid)
+                        <div @class(['auction-bid-entry', 'your-bid' => $bid->user_id === auth()->id()])>
+                            <span class="bid-user">{{ $bid->user->username }}</span>
+                            <span class="muted">{{ $bid->created_at->format('M d, H:i') }}</span>
+                            <strong class="price"><x-coin />{{ number_format($bid->amount) }} <span class="visually-hidden">GSCoins</span></strong>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        </x-slot:bids>
     </x-item-details>
 
     @guest
@@ -171,7 +181,7 @@
                 wrapper.innerHTML = `
                     <span class="bid-user">${escapeHtml(username)}</span>
                     <span class="muted">${formatTime(time)}</span>
-                    <strong>${bidDisplay}</strong>
+                    <strong class="price"><x-coin />${bidDisplay} <span class="visually-hidden">GSCoins</span></strong>
                 `;
 
                 historyBox.prepend(wrapper);
@@ -197,7 +207,7 @@
                     div.innerHTML = `
                         <span class="muted">${rankIcon}</span>
                         <span>${escapeHtml(row.username)}</span>
-                        <strong>${bidValue}</strong>
+                        <strong class="price"><x-coin />${bidValue} <span class="visually-hidden">GSCoins</span></strong>
                     `;
 
                     leaderboardRows.appendChild(div);

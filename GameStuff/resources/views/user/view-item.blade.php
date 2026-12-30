@@ -58,7 +58,7 @@
         <x-item-details :item="$item" :game="$gameName">
             <x-slot:seller>
                 <x-seller-rating :seller="$seller">
-                    <span class="muted">Seller</span>
+                    <p class="muted">Seller</p>
                     @auth
                         <a href="{{ route('profile.public', $seller->username) }}">{{ $seller->username }}</a>
                     @else
@@ -66,41 +66,45 @@
                     @endauth
                 </x-seller-rating>
             </x-slot:seller>
-
-            <p class="muted" id="viewerCount" hidden></p>
-
-            <div class="stats">
+            <x-slot:facts>
                 <div>
-                    <span class="muted">Price</span>
-                    <strong class="stat-value">{{ number_format($itemPrice) }}</strong>
-                    GSCoins
+                    <dt>Listed</dt>
+                    <dd>{{ $item->created_at->format('M j, Y') }}</dd>
                 </div>
+            </x-slot:facts>
+
+            <div class="deal">
+                <div>
+                    Price
+                    <strong class="price"><x-coin />{{ number_format($itemPrice) }} <span class="visually-hidden">GSCoins</span></strong>
+                </div>
+                <p class="muted" id="viewerCount" hidden></p>
             </div>
 
             @if (!$user)
-                <div class="panel">
+                <div class="stack">
                     <h2>Sign in to purchase</h2>
                     <p>You need to be logged in to make purchases on GameStuff.</p>
                     <a href="{{ route('login') }}" class="btn primary">Sign in</a>
                     <a href="{{ route('register') }}" class="btn">Create account</a>
                 </div>
             @elseif ($isOwnItem)
-                <div class="panel">
+                <div class="stack">
                     <h2>Your item</h2>
                     <p>You cannot purchase your own listed item.</p>
                 </div>
             @elseif (!$user->steam_id)
-                <div class="panel">
+                <div class="stack">
                     <h2>Connect Steam account</h2>
                     <p>You need to link your GameStuff account to Steam before you can trade or purchase items.</p>
                     <a href="{{ route('steam.login') }}" class="btn primary">Connect Steam</a>
                 </div>
             @elseif ($user->trade_disabled)
-                <div class="panel">
+                <div class="stack">
                     <p>You are trade banned until {{ $user->trade_ban_ends_at?->format('M d, Y H:i') ?? 'an unknown time' }}.</p>
                 </div>
             @else
-                <form method="POST" action="{{ route('item.buy', $item->id) }}" id="buyForm" class="panel"
+                <form method="POST" action="{{ route('item.buy', $item->id) }}" id="buyForm" class="stack"
                     data-item-id="{{ $item->id }}" data-bot-status="{{ $item->bot_status }}">
                     @csrf
                     <input type="hidden" name="view_session_id" value="{{ $viewSessionId }}">
