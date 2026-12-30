@@ -1,6 +1,9 @@
 <x-layout title="Login through Email - GameStuff">
     <div class="sign-in stack">
-        <h1>Login through email</h1>
+        <header class="balance stack">
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v13H3V6Zm0 1 9 7 9-7"/></svg>
+            <h1>Login through email</h1>
+        </header>
 
         @if (session('status'))
             <p class="notice" role="status">{{ session('status') }}</p>

@@ -74,6 +74,26 @@ class MarketLayoutTest extends CoinTestCase
             ->assertSee('href="' . $url . '" class="btn">Place a bid</a>', false);
     }
 
+    public function test_the_guest_home_opens_with_the_two_auctions_ending_soonest(): void
+    {
+        $this->get('/')->assertOk()->assertSee('class="feature welcome"', false)->assertDontSee('class="ending-item"', false);
+        foreach (['Ended' => -1, 'Third' => 51, 'Second' => 20, 'First' => 5] as $name => $hours) {
+            $this->auction($this->user(), ['name' => $name, 'end_time' => now()->addHours($hours), 'trade_locked_until' => now()->subDay()]);
+        }
+        preg_match_all('/<a href="' . preg_quote(route('login'), '/') . '" class="ending-item".*?class="ending-name">(\w+)</s', $this->get('/')->getContent(), $names);
+
+        $this->assertSame(['First', 'Second'], $names[1]);
+    }
+
+    public function test_the_guest_home_shows_the_most_expensive_item_with_a_picture(): void
+    {
+        foreach (['cheap' => 10, 'dear' => 90, '' => 500] as $icon => $price) {
+            $this->marketItem($this->user(), $price)->forceFill(['icon_url' => $icon, 'trade_locked_until' => now()->subDay()])->save();
+        }
+
+        $this->get('/')->assertOk()->assertSeeInOrder(['class="feature welcome"', 'economy/image/dear"', 'Browse items'], false);
+    }
+
     public function test_the_game_banners_count_and_show_the_items_on_the_market(): void
     {
         $listed = ['trade_locked_until' => now()->subDay()];

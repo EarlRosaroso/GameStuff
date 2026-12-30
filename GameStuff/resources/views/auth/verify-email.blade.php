@@ -1,6 +1,9 @@
 <x-layout title="Verify Email - GameStuff">
     <div class="sign-in stack">
-        <h1>Verify your email</h1>
+        <header class="balance stack">
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v13H3V6Zm0 1 9 7 9-7"/></svg>
+            <h1>Verify your email</h1>
+        </header>
 
         @if (session('status'))
             <p class="notice" role="status">{{ session('status') }}</p>
@@ -13,10 +16,9 @@
             </div>
         @endif
 
-        <p>We sent a 6-digit code to <strong>{{ $email }}</strong>. Enter it below to complete your account creation.</p>
-
         <form class="panel" method="POST" action="{{ route('register.verify.code') }}" novalidate>
             @csrf
+            <p>We sent a 6-digit code to <strong>{{ $email }}</strong>. Enter it below to complete your account creation.</p>
             <div>
                 <label class="filter-label" for="code">Verification code</label>
                 <input type="text" class="filter-input" id="code" name="code" value="{{ old('code') }}" inputmode="numeric"

@@ -1,15 +1,19 @@
 @php($isOwner = auth()->id() === $user->id)
 <x-layout title="Profile - GameStuff">
     <div class="profile">
-        <h1>User Profile</h1>
+        <header @class(['balance calm stats', 'long-name' => Str::length($user->username) > 14])>
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9c0-4 3-6 7-6s7 2 7 6"/></svg>
+            <x-seller-rating :seller="$user"><h1>{{ $user->username }}</h1></x-seller-rating>
+            @if (!$isOwner && auth()->check())
+                <div class="button-row">
+                    <a href="{{ route('user.message', $user->id) }}" class="btn primary">Message</a>
+                    <a href="{{ route('reports.create.user', ['reported_user_id' => $user->id]) }}" class="btn risky">Report user</a>
+                </div>
+            @endif
+        </header>
 
         @if ($isOwner)
             <x-section-tabs label="Profile sections" :tabs="['view' => ['View profile', null], 'edit' => ['Edit profile', null], 'settings' => ['Account settings', null]]" />
-        @elseif (auth()->check())
-            <div class="nav-row">
-                <a href="{{ route('user.message', $user->id) }}" class="nav-btn">Message</a>
-                <a href="{{ route('reports.create.user', ['reported_user_id' => $user->id]) }}" class="nav-btn">Report user</a>
-            </div>
         @endif
 
         @foreach (array_unique(array_filter([session('status'), session('success')])) as $message)
@@ -24,30 +28,28 @@
         @endif
 
         <section id="view" class="listing-section active">
+            <dl class="totals">
+                <div>
+                    <dt>Profile code</dt>
+                    <dd>{{ $profile->profile_code ?? 'No profile code' }}</dd>
+                </div>
+                <div>
+                    <dt>Steam profile</dt>
+                    <dd>
+                        @if ($user->steam_id)
+                            <a href="https://steamcommunity.com/profiles/{{ $user->steam_id }}" target="_blank">View Steam Profile</a>
+                        @else
+                            Not linked
+                        @endif
+                    </dd>
+                </div>
+                <div>
+                    <dt>Location</dt>
+                    <dd>{{ $profile->location ?? 'No location set' }}</dd>
+                </div>
+            </dl>
             <div class="panel">
-                <h2>{{ $isOwner ? 'Your Profile Info' : "{$user->username}'s GameStuff Profile" }}</h2>
-                <x-seller-rating :seller="$user"><strong>{{ $user->username }}</strong></x-seller-rating>
-                <dl class="facts">
-                    <div>
-                        <dt>Profile code</dt>
-                        <dd>{{ $profile->profile_code ?? 'No profile code' }}</dd>
-                    </div>
-                    <div>
-                        <dt>Steam profile</dt>
-                        <dd>
-                            @if ($user->steam_id)
-                                <a href="https://steamcommunity.com/profiles/{{ $user->steam_id }}" target="_blank">View Steam Profile</a>
-                            @else
-                                Not linked
-                            @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Location</dt>
-                        <dd>{{ $profile->location ?? 'No location set' }}</dd>
-                    </div>
-                </dl>
-                <h3>Bio</h3>
+                <h2>Bio</h2>
                 <p class="bio">{{ $profile->bio ?? 'No bio yet' }}</p>
             </div>
         </section>
@@ -82,9 +84,8 @@
             </section>
 
             <section id="settings" class="listing-section">
-                <div class="stack">
-                    <h2>Account Settings</h2>
-
+                <h2>Account Settings</h2>
+                <div class="columns">
                     @php($forms = [
                         ['Change email', 'account.change-email', 'Update email', [
                             ['new_email', 'new_email', 'email', 'New email', 'email', 'Please enter a valid email address'],
@@ -138,7 +139,7 @@
                                     <button type="submit" class="btn" data-busy="Processing..." autocomplete="off">Generate new codes</button>
                                 </form>
                             </details>
-                            <form class="stack" method="POST" action="{{ route('two-factor.disable') }}" novalidate>
+                            <form class="danger" method="POST" action="{{ route('two-factor.disable') }}" novalidate>
                                 @csrf
                                 @method('DELETE')
                                 <div>
@@ -147,7 +148,7 @@
                                         required aria-describedby="disable_passwordError" data-error="Please enter your current password to disable 2FA">
                                     <p class="form-errors" id="disable_passwordError"></p>
                                 </div>
-                                <button type="submit" class="btn" data-busy="Processing..." autocomplete="off">Disable two-factor authentication</button>
+                                <button type="submit" class="btn risky" data-busy="Processing..." autocomplete="off">Disable two-factor authentication</button>
                             </form>
                         @else
                             <p>Two-factor authentication is <strong>disabled</strong>.</p>

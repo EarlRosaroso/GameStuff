@@ -1,7 +1,16 @@
 <x-layout title="Setup Two-Factor Authentication - GameStuff">
     <div class="sign-in stack">
-        <h1>Setup Two-Factor Authentication</h1>
-        <p class="muted">Secure your account with email-based verification</p>
+        <header class="balance stack">
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>
+            <h1>Setup Two-Factor Authentication</h1>
+            <p>Secure your account with email-based verification</p>
+            <p id="stepText" role="status">Step 1 of 3</p>
+            <ol class="steps">
+                <li>Get started</li>
+                <li>Enter your email</li>
+                <li>Verify your email</li>
+            </ol>
+        </header>
 
         @if (session('status'))
             <p class="notice" role="status">{{ session('status') }}</p>
@@ -14,18 +23,24 @@
             </div>
         @endif
 
-        <p id="stepText" role="status">Step 1 of 3</p>
-
         <div id="step1">
             <div class="panel">
                 <h2>Email-based two-factor authentication</h2>
                 <p>Protect your GameStuff account by enabling two-factor authentication. When enabled, you'll receive a verification code via email whenever you sign in.</p>
-                <h3>Email verification</h3>
-                <p>Receive one-time codes sent directly to your email</p>
-                <h3>10-minute expiry</h3>
-                <p>Codes expire quickly for enhanced security</p>
-                <h3>Recovery codes</h3>
-                <p>Backup codes in case you can't access your email</p>
+                <ul class="activity">
+                    <li>
+                        <h3>Email verification</h3>
+                        <p class="muted">Receive one-time codes sent directly to your email</p>
+                    </li>
+                    <li>
+                        <h3>10-minute expiry</h3>
+                        <p class="muted">Codes expire quickly for enhanced security</p>
+                    </li>
+                    <li>
+                        <h3>Recovery codes</h3>
+                        <p class="muted">Backup codes in case you can't access your email</p>
+                    </li>
+                </ul>
                 <button type="button" class="btn primary" id="startButton" onclick="showStep(2)">Get started</button>
             </div>
         </div>

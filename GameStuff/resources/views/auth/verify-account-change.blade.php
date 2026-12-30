@@ -1,6 +1,10 @@
 <x-layout title="Verify Account Change - GameStuff">
     <div class="sign-in stack">
-        <h1>Verify account change</h1>
+        <header class="balance stack">
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v13H3V6Zm0 1 9 7 9-7"/></svg>
+            <h1>Verify account change</h1>
+            <p>Confirm your request to change your <strong>{{ $changeType }}</strong>.</p>
+        </header>
 
         @if (session('status'))
             <p class="notice" role="status">{{ session('status') }}</p>
@@ -13,12 +17,10 @@
             </div>
         @endif
 
-        <p>Confirm your request to change your <strong>{{ $changeType }}</strong>.</p>
-        {{-- Mask the email like j*****e@gmail.com --}}
-        <p>We've sent a 6-digit code to your {{ $newEmail ? 'new' : 'current' }} email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/u', '$1*****$3', $email) }}</strong></p>
-
         <form class="panel" method="POST" action="{{ route('account.verify.submit') }}" novalidate>
             @csrf
+            {{-- Mask the email like j*****e@gmail.com --}}
+            <p>We've sent a 6-digit code to your {{ $newEmail ? 'new' : 'current' }} email address: <strong>{{ preg_replace('/^(.)(.*?)(.?@[^@]*)$/u', '$1*****$3', $email) }}</strong></p>
             <div>
                 <label class="filter-label" for="code">Verification code</label>
                 <input type="text" class="filter-input" id="code" name="code" value="{{ old('code') }}" inputmode="numeric"
