@@ -155,7 +155,8 @@ button:disabled {
     outline-offset: -4px;
 }
 
-.avatar {
+.avatar,
+.features-grid .icon {
     clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
     outline-offset: -4px;
 }
@@ -920,7 +921,7 @@ dialog.modal:not([open]) {
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
 
-.feature h2 {
+.feature :is(h1, h2) {
     max-width: min(56%, 9em);
     font-size: clamp(28px, 3vw, 44px);
     font-stretch: 125%;
@@ -1914,12 +1915,14 @@ button.item-picture .item-image:not(.item-image-full) {
     background: #fff;
 }
 
-.balance .primary ~ .btn {
+.balance .item-rate-star,
+:is(.balance, .feature) .primary ~ .btn {
     background: rgba(0, 0, 0, 0.45);
     color: #fff;
 }
 
-.balance .primary ~ .btn:hover {
+.balance .item-rate-star:hover,
+:is(.balance, .feature) .primary ~ .btn:hover {
     background: rgba(0, 0, 0, 0.7);
 }
 
@@ -2010,15 +2013,162 @@ button.item-picture .item-image:not(.item-image-full) {
     color: #f2bd5c;
 }
 
-/* Sign-in pages */
+/* Sign-in pages: a glowing panel with the title beside the form, above it on small screens */
 .sign-in {
-    max-width: 460px;
+    max-width: 1040px;
     margin: 0 auto;
     overflow-wrap: anywhere;
 }
 
-.sign-in .notice {
+.sign-in .notice,
+.sign-in .balance {
     margin: 0;
+}
+
+.sign-in .balance {
+    min-height: 0;
+}
+
+.sign-in h1 {
+    font-size: clamp(22px, 10cqi, 40px);
+}
+
+.sign-in .pile {
+    opacity: 0.15;
+}
+
+.sign-in .panel {
+    gap: 16px;
+}
+
+.sign-in .panel .btn.primary {
+    min-height: 52px;
+    font-size: 17px;
+}
+
+/* Beside its field, also on phones */
+.sign-in .button-row .filter-input {
+    flex-basis: 0;
+}
+
+.sign-in [data-reveals][type] {
+    flex: none;
+}
+
+.filter-input[autocomplete='one-time-code'] {
+    height: 60px;
+    font-size: 28px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3em;
+    text-align: center;
+}
+
+.sign-in .activity li {
+    display: block;
+}
+
+.or {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--muted);
+}
+
+.or::before,
+.or::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--border);
+}
+
+.btn.steam {
+    gap: 10px;
+    background: #2a475e;
+}
+
+.btn.steam:hover {
+    background: #1b2838;
+}
+
+.steps {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+}
+
+.steps li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    counter-increment: step;
+}
+
+.steps li::before {
+    content: counter(step);
+    flex: none;
+    width: 32px;
+    background: var(--number, rgba(0, 0, 0, 0.45));
+    color: #fff;
+    font-weight: 800;
+    line-height: 32px;
+    text-align: center;
+}
+
+/* The step that is open now */
+.sign-in:has(#step1:not([hidden])) .steps li:nth-child(1),
+.sign-in:has(#step2:not([hidden])) .steps li:nth-child(2),
+.sign-in:has(#step3:not([hidden])) .steps li:nth-child(3) {
+    --number: var(--primary);
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 700;
+}
+
+@media (min-width: 1001px) {
+    .sign-in {
+        position: relative;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        column-gap: 18px;
+        align-content: start;
+        min-height: 520px;
+        margin-top: clamp(0px, 5vh, 48px);
+    }
+
+    .sign-in > * {
+        grid-column: 2;
+    }
+
+    /* As high as everything in the other column */
+    .sign-in .balance {
+        position: absolute;
+        inset: 0;
+        grid-column: 1 / 2;
+        align-content: start;
+        padding: 32px;
+    }
+
+    .sign-in .panel {
+        padding: 28px;
+    }
+
+    .sign-in .pile {
+        top: auto;
+        right: -80px;
+        bottom: -70px;
+        width: 360px;
+        height: 360px;
+        opacity: 0.3;
+    }
+
+    /* The steps lie on it */
+    .sign-in:has(.steps) .pile {
+        opacity: 0.15;
+    }
 }
 
 .terms {
@@ -2032,16 +2182,113 @@ button.item-picture .item-image:not(.item-image-full) {
 
 /* Profile */
 .profile {
-    max-width: 640px;
+    max-width: 1100px;
     overflow-wrap: anywhere;
+}
+
+.profile > .balance {
+    margin: 0;
+}
+
+.profile .seller {
+    flex: 1 1 100%;
+    gap: 24px;
+}
+
+.profile h1 {
+    margin-bottom: 8px;
+    font-size: clamp(24px, 5.5cqi, 44px);
 }
 
 .profile .avatar,
 .profile form img {
-    width: 96px;
-    height: 96px;
-    font-size: 38px;
+    width: 128px;
+    height: 128px;
+    font-size: 50px;
     object-fit: cover;
+}
+
+/* So that a long name stays on one line */
+.profile .long-name h1 {
+    font-size: clamp(16px, 4cqi, 28px);
+    font-stretch: 100%;
+}
+
+/* Room for the name, which then lies on the picture */
+@media (max-width: 1240px) {
+    .profile > .balance {
+        padding-right: 24px;
+    }
+
+    .profile .pile {
+        opacity: 0.15;
+    }
+}
+
+.profile .totals {
+    margin: 18px 0;
+}
+
+.totals dt {
+    color: var(--muted);
+}
+
+.totals dd {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.profile .panel {
+    gap: 16px;
+    padding: 24px;
+}
+
+.columns,
+#editProfileForm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+#editProfileForm > :is(h2, .button-row, #cancelStatus) {
+    grid-column: 1 / -1;
+}
+
+/* The picture, beside the two texts */
+#editProfileForm > h2 + div {
+    grid-row: span 2;
+}
+
+.columns {
+    margin-top: 14px;
+}
+
+.columns .panel {
+    display: flex;
+    flex-direction: column;
+}
+
+/* The Steam panel, beside the long two-factor panel */
+.columns:has(.danger) > :last-child {
+    align-self: start;
+}
+
+:is(.btn, .balance .primary ~ .btn).risky {
+    color: var(--link);
+}
+
+/* At the foot of its panel */
+.danger {
+    display: grid;
+    gap: 12px;
+    margin: auto -24px -24px;
+    padding: 20px 24px 24px;
+    background: var(--selected);
+}
+
+.danger .btn:not(:hover) {
+    background: var(--bg);
 }
 
 .profile .bio {
@@ -2065,22 +2312,52 @@ textarea.filter-input {
 }
 
 /* Guest home */
+.welcome {
+    --rarity: #c0264a;
+}
+
+.welcome .button-row {
+    margin-top: auto;
+}
+
 .stats-bar {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 28px;
-    margin-top: 14px;
+}
+
+.stats-bar strong {
+    font-size: 20px;
+}
+
+#items {
+    margin-top: 40px;
 }
 
 .guest-features {
-    margin-top: 56px;
+    margin-top: 48px;
 }
 
 .features-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-    gap: 20px 18px;
+    gap: 18px;
     margin-top: 16px;
+}
+
+.features-grid .panel {
+    align-content: start;
+    padding: 24px;
+}
+
+.features-grid svg {
+    width: 52px;
+    height: 52px;
+}
+
+.features-grid .icon {
+    padding: 14px;
+    background: var(--primary);
 }
 
 /* 5. Utilities */
@@ -2124,14 +2401,31 @@ textarea.filter-input {
 }
 
 @media (max-width: 820px) {
+    .columns,
+    #editProfileForm {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile .avatar {
+        width: 84px;
+        height: 84px;
+        font-size: 34px;
+    }
+
+    .profile .seller {
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
     .balance,
     .wallet-grid .balance {
         min-height: 0;
         padding: 24px 20px;
     }
 
-    .pile {
-        opacity: 0.15;
+    .pile,
+    .icon.pile {
+        opacity: 0.15; /* the text lies on it */
     }
 
     .pack:nth-child(n) {
@@ -2263,7 +2557,7 @@ textarea.filter-input {
         padding: 22px;
     }
 
-    .feature h2 {
+    .feature :is(h1, h2) {
         max-width: none;
     }
 

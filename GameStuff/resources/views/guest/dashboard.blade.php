@@ -1,13 +1,37 @@
 <x-layout title="GameStuff - Gaming Marketplace" search>
-    <h1>Discover gaming treasures</h1>
-    <p class="muted">Trade, collect, and upgrade your gaming inventory</p>
     @if (session('error'))
         <p class="notice error" role="alert">{{ session('error') }}</p>
     @endif
-    <div class="stats-bar">
-        <span><strong>{{ $ListedItems->count() + $AuctionItems->count() }}</strong> items available</span>
-        <span><strong>2</strong> supported games</span>
-        <span><strong>Secure</strong> trading</span>
+
+    @php
+        $endingSoon = $AuctionItems->filter(fn ($item) => $item->end_time?->isFuture())->sortBy('end_time')->take(2);
+        $pictured = $ListedItems->sortByDesc('price')->firstWhere('icon_url');
+    @endphp
+    <div class="ending-soon">
+        <section class="feature welcome">
+            <h1>Discover gaming treasures</h1>
+            <p>Trade, collect, and upgrade your gaming inventory</p>
+            @if ($pictured)
+                <x-steam-image :item="$pictured" />
+            @endif
+            <div class="button-row">
+                <a href="{{ route('register') }}" class="btn primary">Create account</a>
+                <a href="#items" class="btn">Browse items</a>
+            </div>
+            <div class="stats-bar">
+                <span><strong>{{ number_format($ListedItems->count() + $AuctionItems->count()) }}</strong> items available</span>
+                <span><strong>2</strong> supported games</span>
+                <span><strong>Secure</strong> trading</span>
+            </div>
+        </section>
+        @foreach ($endingSoon as $item)
+            <x-item-card :item="$item" ending-soon />
+        @endforeach
+    </div>
+
+    <div class="listing-header" id="items">
+        <h2 class="section-title">Featured Items</h2>
+        <button type="button" class="filter-modal-btn" id="filterModalBtn">Filter and sort</button>
     </div>
 
     <div class="nav-row">
@@ -16,11 +40,6 @@
         <button type="button" class="nav-btn" data-filter="auction" aria-pressed="false">Auctions</button>
         <button type="button" class="nav-btn" data-game="730" aria-pressed="false">CS2 items</button>
         <button type="button" class="nav-btn" data-game="570" aria-pressed="false">Dota 2 items</button>
-    </div>
-
-    <div class="listing-header">
-        <h2 class="section-title">Featured Items</h2>
-        <button type="button" class="filter-modal-btn" id="filterModalBtn">Filter and sort</button>
     </div>
 
     <div class="items-grid" id="itemsContainer">
@@ -37,19 +56,23 @@
     <section class="guest-features">
         <h2>Why join GameStuff?</h2>
         <div class="features-grid">
-            <div>
+            <div class="panel">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h16l-1 11H5L4 9Zm4 0V7a4 4 0 0 1 8 0v2"/></svg>
                 <h3>Buy and sell items</h3>
                 <p class="muted">Trade in-game items securely with other players</p>
             </div>
-            <div>
+            <div class="panel">
+                <x-coin />
                 <h3>GSCoins system</h3>
                 <p class="muted">Use our secure currency for all transactions</p>
             </div>
-            <div>
+            <div class="panel">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>
                 <h3>Secure trading</h3>
                 <p class="muted">Protected transactions with trade lock system</p>
             </div>
-            <div>
+            <div class="panel">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6.5 9c0-4 2.5-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6m2 4c2.3.8 3.5 2.7 3.5 5.5"/></svg>
                 <h3>Community</h3>
                 <p class="muted">Join thousands of gamers in our marketplace</p>
             </div>

@@ -1,6 +1,10 @@
 <x-layout title="Login - GameStuff">
     <div class="sign-in stack">
-        <h1>Welcome back</h1>
+        <header class="balance stack">
+            <svg class="pile" aria-hidden="true" viewBox="0 0 32 32"><path d="M26 9.8 16 4 5.6 10v12L16 28l10.4-6v-6H17" fill="none" stroke="currentColor" stroke-width="5"/><path d="m16 12.6 3.4 3.4-3.4 3.4-3.4-3.4Z" fill="currentColor"/></svg>
+            <h1>Welcome back</h1>
+            <p>Trade, collect, and upgrade your gaming inventory</p>
+        </header>
 
         @if (session('status'))
             <p class="notice" role="status">{{ session('status') }}</p>
@@ -38,7 +42,11 @@
             <a href="{{ route('password.verify.form') }}">Forgot your password?</a>
         </form>
 
-        <a href="{{ route('steam.login') }}" class="btn">Sign in with Steam</a>
+        <p class="or">or</p>
+        <a href="{{ route('steam.login') }}" class="btn steam">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm-6 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm1.7 1 2.3-2.5M3.3 13.5 7 15"/></svg>
+            Sign in with Steam
+        </a>
         <p>Don't have an account? <a href="{{ route('register') }}">Create new account</a></p>
         <p><a href="{{ route('home') }}">Back to homepage</a></p>
     </div>
