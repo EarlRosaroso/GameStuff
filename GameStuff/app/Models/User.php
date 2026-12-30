@@ -133,6 +133,14 @@ class User extends Authenticatable
         }
     }
 
+    /**
+     * Made through Steam and still without a real email, so it has no inbox and no known password
+     */
+    public function hasSteamEmail(): bool
+    {
+        return $this->steam_id && str_ends_with(strtolower($this->email), '@steam');
+    }
+
     public function topUps()
     {
         return $this->hasMany(TopUp::class);

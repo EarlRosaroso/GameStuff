@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail; // Needed for sending the verification code
@@ -9,6 +11,37 @@ use App\Services\OneTimeCode;
 
 class AccountController extends Controller
 {
+    private const PENDING = ['pending_change_type', 'pending_change_data', 'pending_change_from', 'pending_change_approved'];
+
+    /**
+     * The code's key and address. The key holds the new address, so its code cannot confirm another one.
+     */
+    private function codeTarget(User $user, ?string $newEmail): array
+    {
+        return $newEmail ? ["change:{$user->id}:" . strtolower($newEmail), $newEmail] : ["change:{$user->id}", $user->email];
+    }
+
+    /**
+     * The new address, once the current one has approved the change.
+     */
+    private function approvedEmail(): ?string
+    {
+        return session('pending_change_type') === 'email' && session('pending_change_approved') ? session('pending_change_data') : null;
+    }
+
+    /**
+     * Refuse an email change when the address that has to approve it was replaced in another session.
+     */
+    private function refuseOutdatedChange(User $user)
+    {
+        if (session('pending_change_type') !== 'email' || session('pending_change_from', $user->email) === $user->email) {
+            return null;
+        }
+
+        session()->forget(self::PENDING);
+        return redirect()->route('user.profile')->with('error', 'Your account email has changed since this request. Please start again.');
+    }
+
     /**
      * Step 1: Validate input, verify current password, store pending change, send code.
      */
@@ -58,21 +91,23 @@ class AccountController extends Controller
      */
     public function changeEmail(Request $request)
     {
-        $request->validate([
-            'current_password' => ['required'],
-            'new_email' => ['required', 'email', 'unique:users,email'],
-            'new_email_confirmation' => ['required', 'same:new_email'],
-        ]);
-
         $user = auth()->user();
+        $steamOnly = $user->hasSteamEmail(); // nobody knows its password or reads its current address
+
+        $request->validate([
+            'current_password' => [$steamOnly ? 'nullable' : 'required'],
+            'new_email' => ['required', 'string', 'email', 'max:255', 'not_regex:/@steam$/iu', 'unique:users,email'],
+            'new_email_confirmation' => ['required', 'same:new_email'],
+        ], ['new_email.not_regex' => 'Please enter a real email address, not one that ends in @steam.']);
 
         // 1. Verify current password first
-        if (!Hash::check($request->current_password, $user->password)) {
+        if (!$steamOnly && !Hash::check($request->current_password, $user->password)) {
             return back()->withErrors(['current_password' => 'Current password is incorrect.']);
         }
 
-        // 2. Generate and send verification code to the CURRENT email
-        $code = OneTimeCode::issue("change:{$user->id}");
+        // 2. Generate and send verification code to the CURRENT email, or to the new one of a Steam account
+        [$key, $address] = $this->codeTarget($user, $steamOnly ? $request->new_email : null);
+        $code = OneTimeCode::issue($key);
         if (!$code) {
             return back()->withErrors(['code' => OneTimeCode::THROTTLED]);
         }
@@ -81,21 +116,23 @@ class AccountController extends Controller
         session([
             'pending_change_type' => 'email',
             'pending_change_data' => $request->new_email,
+            'pending_change_from' => $user->email,
+            'pending_change_approved' => $steamOnly,
         ]);
 
         try {
-            Mail::raw("A request was made to change your GameStuff email to {$request->new_email}. Your verification code is: $code", function($message) use ($user) {
-                $message->to($user->email)
+            Mail::raw("A request was made to change your GameStuff email to {$request->new_email}. Your verification code is: $code", function($message) use ($address) {
+                $message->to($address)
                         ->subject('GameStuff Sensitive Account Change Verification');
             });
         } catch (\Exception $e) {
-            session()->forget(['pending_change_type', 'pending_change_data']);
+            session()->forget(self::PENDING);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
         }
 
         // 3. Redirect to the verification form
         return redirect()->route('account.verify.form') // Assuming you create this route
-            ->with('status', 'A verification code was sent to your email to confirm the email change.');
+            ->with('status', 'A verification code was sent to your ' . ($steamOnly ? 'new' : 'current') . ' email to confirm the email change.');
     }
 
     /**
@@ -107,12 +144,13 @@ class AccountController extends Controller
             return redirect()->route('user.profile')->with('error', 'No pending account changes found.'); // Redirect to profile view
         }
 
-        $email = auth()->user()->email;
+        $newEmail = $this->approvedEmail();
+        $email = $newEmail ?? auth()->user()->email;
         $changeType = session('pending_change_type');
 
         // You will need to create this view, e.g., 'auth.verify-account-change'
         // It should prompt the user for the 6-digit code and POST to verifyChange
-        return view('auth.verify-account-change', compact('email', 'changeType'));
+        return view('auth.verify-account-change', compact('email', 'newEmail', 'changeType'));
     }
 
     /**
@@ -129,7 +167,12 @@ class AccountController extends Controller
 
         $user = auth()->user();
 
-        if (!OneTimeCode::check("change:{$user->id}", $request->code)) {
+        if ($refused = $this->refuseOutdatedChange($user)) {
+            return $refused;
+        }
+
+        $newEmail = $this->approvedEmail();
+        if (!OneTimeCode::check($this->codeTarget($user, $newEmail)[0], $request->code)) {
             return back()->withErrors(['code' => OneTimeCode::FAILED]);
         }
 
@@ -143,8 +186,19 @@ class AccountController extends Controller
             $user->save();
             $message = 'Password successfully changed and verified!';
         } elseif ($changeType === 'email') {
-            $user->email = $data;
-            $user->save();
+            if (!$newEmail) {
+                // The current address approved the change, now the new one has to
+                session(['pending_change_approved' => true]);
+                return $this->resendCode($request);
+            }
+
+            $user->email = $newEmail;
+            try {
+                $user->save();
+            } catch (UniqueConstraintViolationException $e) {
+                session()->forget(self::PENDING);
+                return redirect()->route('user.profile')->with('error', 'This email address is already in use. Please choose another one.');
+            }
             $message = 'Email successfully changed and verified!';
         } else {
              // Should not happen, but safe fallback
@@ -152,7 +206,7 @@ class AccountController extends Controller
         }
 
         // Clear all pending session data
-        session()->forget(['pending_change_type', 'pending_change_data']);
+        session()->forget(self::PENDING);
 
         // For email change, you may want to re-authenticate the user or force a login for security.
         return redirect()->route('user.profile')->with('success', $message);
@@ -168,24 +222,31 @@ class AccountController extends Controller
         }
 
         $user = auth()->user();
+
+        if ($refused = $this->refuseOutdatedChange($user)) {
+            return $refused;
+        }
+
         $changeType = session('pending_change_type');
         $subject = ($changeType === 'password') ? 'Password Change Verification' : 'Email Change Verification';
 
         // generate new 6-digit code
-        $code = OneTimeCode::issue("change:{$user->id}");
+        $newEmail = $this->approvedEmail();
+        [$key, $address] = $this->codeTarget($user, $newEmail);
+        $code = OneTimeCode::issue($key);
         if (!$code) {
             return back()->withErrors(['code' => OneTimeCode::THROTTLED]);
         }
 
         try {
-            Mail::raw("A request was made to confirm your account change. Your NEW verification code is: $code", function($message) use ($user, $subject) {
-                $message->to($user->email)
+            Mail::raw("A request was made to confirm your account change. Your NEW verification code is: $code", function($message) use ($address, $subject) {
+                $message->to($address)
                         ->subject("GameStuff Account Verification Code: $subject");
             });
         } catch (\Exception $e) {
             return back()->withErrors(['email' => 'Failed to resend verification email.']);
         }
 
-        return back()->with('status', 'A new verification code was sent to your email.');
+        return back()->with('status', 'A new verification code was sent to your ' . ($newEmail ? 'new email.' : 'email.'));
     }
 }
