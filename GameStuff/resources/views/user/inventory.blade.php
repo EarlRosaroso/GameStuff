@@ -40,22 +40,24 @@
             </p>
         @endif
 
-        <nav class="nav-row" aria-label="Game">
-            @foreach (['all' => 'All games'] + $games as $game => $name)
-                <a href="{{ $link($game, 1) }}" class="nav-btn" @if ($selectedGame == $game) aria-current="page" @endif>{{ $name }}</a>
-            @endforeach
-        </nav>
+        <div class="listing-header">
+            <nav class="nav-row" aria-label="Game">
+                @foreach (['all' => 'All games'] + $games as $game => $name)
+                    <a href="{{ $link($game, 1) }}" class="nav-btn" @if ($selectedGame == $game) aria-current="page" @endif>{{ $name }}</a>
+                @endforeach
+            </nav>
 
-        <form id="searchForm" class="inventory-search" method="GET" action="{{ request()->url() }}">
-            <div class="search-container">
-                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm4.5 10.5L20 20"/></svg>
-                <input type="text" name="search" id="inventorySearch" class="search-box" aria-label="Search your items by name"
-                    placeholder="Search items by name, then press Enter" value="{{ $searchTerm }}">
-            </div>
-            <button type="button" id="clearSearch" @class(['btn', 'hidden' => !$searchTerm])>Clear</button>
-            <input type="hidden" name="game" value="{{ $selectedGame }}">
-            <input type="hidden" name="page" value="1">
-        </form>
+            <form id="searchForm" class="inventory-search" method="GET" action="{{ request()->url() }}">
+                <div class="search-container">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm4.5 10.5L20 20"/></svg>
+                    <input type="text" name="search" id="inventorySearch" class="search-box" aria-label="Search your items by name"
+                        placeholder="Search items by name, then press Enter" value="{{ $searchTerm }}">
+                </div>
+                <button type="button" id="clearSearch" @class(['btn', 'hidden' => !$searchTerm])>Clear</button>
+                <input type="hidden" name="game" value="{{ $selectedGame }}">
+                <input type="hidden" name="page" value="1">
+            </form>
+        </div>
 
         @if ($failedGames->isNotEmpty())
             <p class="notice error" role="alert">
@@ -91,6 +93,7 @@
                         </x-rarity-tile>
                         <h3 class="item-name">{{ $item['name'] }}</h3>
                         <p class="item-game">{{ $games[$item['appid']] }}</p>
+                        <x-rarity-tile :item="$tileItem" tag="p" class="item-rarity">{{ $item['rarity'] }}</x-rarity-tile>
                         <div class="listing-actions">
                             <button type="button" class="btn list-btn" @if ($user->trade_disabled) disabled title="You are trade banned" @endif>List item</button>
                         </div>
@@ -171,17 +174,17 @@
                 @if ($id === 'marketplaceForm')
                     <h3>List in marketplace</h3>
                     <div>
-                        <label class="filter-label" for="modalPrice">Price in GSCoins</label>
+                        <label class="filter-label" for="modalPrice"><x-coin /> Price in GSCoins</label>
                         <input type="number" class="filter-input" name="price" id="modalPrice" required min="1" step="1">
                     </div>
                 @else
                     <h3>List as auction</h3>
                     <div>
-                        <label class="filter-label" for="startingBid">Starting bid in GSCoins</label>
+                        <label class="filter-label" for="startingBid"><x-coin /> Starting bid in GSCoins</label>
                         <input type="number" class="filter-input" name="starting_bid" id="startingBid" required min="1" step="1">
                     </div>
                     <div>
-                        <label class="filter-label" for="buyoutPrice">Buyout price in GSCoins (optional)</label>
+                        <label class="filter-label" for="buyoutPrice"><x-coin /> Buyout price in GSCoins (optional)</label>
                         <input type="number" class="filter-input" name="buyout_price" id="buyoutPrice" min="1" step="1">
                     </div>
                     <div>

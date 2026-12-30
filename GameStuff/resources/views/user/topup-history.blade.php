@@ -13,7 +13,7 @@
             <a href="{{ route('topup.page') }}" class="btn primary">Top up</a>
         </div>
     @else
-        <div class="stats totals">
+        <div class="totals">
             <div>
                 <span class="muted">Completed top-ups</span>
                 <strong class="stat-value">{{ number_format($completed->count()) }}</strong>
@@ -21,7 +21,7 @@
             </div>
             <div>
                 <span class="muted">GSCoins received</span>
-                <strong class="stat-value">{{ number_format($completed->sum('gs_coins')) }}</strong>
+                <strong class="stat-value"><x-coin :amount="$completed->sum('gs_coins')" /></strong>
                 Average top-up: PHP {{ number_format($completed->avg('amount') ?? 0, 2) }}
             </div>
             <div>
@@ -45,10 +45,10 @@
             </thead>
             <tbody>
                 @foreach ($topups as $topup)
-                    <tr>
+                    <tr data-status="{{ $topup->status }}">
                         <td data-label="ID">#{{ $topup->id }}</td>
                         <td data-label="Amount">PHP {{ number_format($topup->amount, 2) }}</td>
-                        <td data-label="GSCoins">{{ number_format($topup->gs_coins) }}</td>
+                        <td data-label="GSCoins"><x-coin :amount="$topup->gs_coins ?? 0" /></td>
                         <td data-label="Payment method">{{ ['gcash' => 'GCash', 'paypal' => 'PayPal'][strtolower($topup->payment_method)] ?? ucfirst($topup->payment_method) }}</td>
                         <td data-label="Status">{{ ['success' => 'Completed', 'completed' => 'Completed', 'pending' => 'Pending'][$topup->status] ?? 'Failed' }}</td>
                         <td data-label="Date">{{ $topup->created_at?->format('M j, Y g:i A') ?? 'Unknown' }}</td>

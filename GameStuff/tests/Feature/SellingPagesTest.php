@@ -123,7 +123,7 @@ class SellingPagesTest extends CoinTestCase
 
         $page = $this->page('/market/history', $user)
             ->assertSee('These totals include pending trades.')
-            ->assertSeeInOrder(['Purchased items', '1,500 GSCoins spent', 'Sold items', '2,000,000 GSCoins earned', '750', 'Average sale: 2,000,000'])
+            ->assertSeeInOrder(['Purchased items', '1,500 GSCoins spent', 'Sold items', '2,000,000 GSCoins earned', '750', 'Average sale:', '2,000,000'])
             ->assertSee('id="purchased-count">2<', false)
             ->assertSee('id="sold-count">1<', false)
             ->assertSee('href="' . route('user.market-statistics') . '"', false)
@@ -177,8 +177,8 @@ class SellingPagesTest extends CoinTestCase
             $this->assertRow(['Dota 2', '0', '1'], $html);
             $this->assertRow(['101-500', '0', '1'], $html);
             // Newest first: month, bought, sold, spent, earned, bought so far, sold so far
-            $this->assertRow(['May 2026', '2', '0', '2,000', '0', '2', '1'], $html);
-            $this->assertRow(['Feb 2026', '0', '1', '0', '300', '0', '1'], $html);
+            $this->assertRow(['May 2026', '2', '0', '2,000 GSCoins', '0 GSCoins', '2', '1'], $html);
+            $this->assertRow(['Feb 2026', '0', '1', '0 GSCoins', '300 GSCoins', '0', '1'], $html);
 
             // Labels, purchased, sold
             foreach (["'monthlyActivityChart', 'bar', [Feb 2026,May 2026], [0,2], [1,0]", "'monthlyCoinsChart', 'bar', [Feb 2026,May 2026], [0,2000], [300,0]",
@@ -408,6 +408,8 @@ class SellingPagesTest extends CoinTestCase
 
     private function assertRow(array $cells, string $html): void
     {
+        // An amount with its coin reads as "300 GSCoins"
+        $html = preg_replace('/<span class="coins">\s*<svg class="coin".*?<\/svg>\s*([\d,]+) <span class="visually-hidden">GSCoins<\/span><\/span>\s*/s', '$1 GSCoins', $html);
         $cells = array_map(fn ($cell) => '<td[^>]*>(?:<strong>)?' . preg_quote($cell, '/') . '(?:<\/strong>)?<\/td>\s*', $cells);
         $this->assertMatchesRegularExpression('/<tr>\s*' . implode('', $cells) . '<\/tr>/', $html);
     }

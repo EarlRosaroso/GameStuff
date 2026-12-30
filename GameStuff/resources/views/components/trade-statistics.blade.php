@@ -44,35 +44,39 @@
         <a href="{{ route("user.{$type}-history") }}" class="btn primary">View history</a>
     </div>
 @else
-    <p><a href="{{ route("user.{$type}-history") }}" class="back-link">View history</a></p>
-    <p class="muted">Completed trades only.</p>
+    <div class="listing-header">
+        <p class="muted">Completed trades only.</p>
+        <a href="{{ route("user.{$type}-history") }}" class="btn">View history</a>
+    </div>
 
-    <div class="stats totals">
+    <div class="totals">
         <div>
             <span class="muted">Purchased items</span>
             <strong class="stat-value">{{ number_format($bought['total']) }}</strong>
-            {{ number_format($bought['total_spent']) }} GSCoins spent, {{ number_format($bought['avg_price']) }} on average
+            <p><x-coin /> {{ number_format($bought['total_spent']) }} GSCoins spent</p>
+            <p><x-coin :amount="$bought['avg_price']" /> on average</p>
         </div>
         <div>
             <span class="muted">Sold items</span>
             <strong class="stat-value">{{ number_format($sold['total']) }}</strong>
-            {{ number_format($sold['total_earned']) }} GSCoins earned, {{ number_format($sold['avg_price']) }} on average
+            <p><x-coin /> {{ number_format($sold['total_earned']) }} GSCoins earned</p>
+            <p><x-coin :amount="$sold['avg_price']" /> on average</p>
         </div>
         <div>
             <span class="muted">Net {{ $net >= 0 ? 'profit' : 'loss' }}</span>
-            <strong class="stat-value">{{ number_format(abs($net)) }}</strong>
-            GSCoins over {{ number_format($bought['total'] + $sold['total']) }} transactions
+            <strong class="stat-value"><x-coin :amount="abs($net)" /></strong>
+            <p>over {{ number_format($bought['total'] + $sold['total']) }} transactions</p>
         </div>
         <div>
             <span class="muted">Return</span>
             <strong class="stat-value">{{ $bought['total_spent'] ? number_format($sold['total_earned'] / $bought['total_spent'] * 100, 1) . '%' : 'N/A' }}</strong>
-            earned compared to spent
+            <p>earned compared to spent</p>
         </div>
     </div>
 
     <div class="chart-grid">
         @foreach ($charts as $id => [$title, , $rows])
-            <section class="panel">
+            <section @class(['panel', 'wide' => $loop->last])>
                 <h2>{{ $title }}</h2>
                 @if ($rows->isEmpty())
                     <p class="muted">No data available.</p>
@@ -103,8 +107,8 @@
                             <td data-label="Month"><strong>{{ $month }}</strong></td>
                             <td data-label="Purchased">{{ number_format($data['items'][0]) }}</td>
                             <td data-label="Sold">{{ number_format($data['items'][1]) }}</td>
-                            <td data-label="Spent">{{ number_format($data['coins'][0]) }}</td>
-                            <td data-label="Earned">{{ number_format($data['coins'][1]) }}</td>
+                            <td data-label="Spent"><x-coin :amount="$data['coins'][0]" /></td>
+                            <td data-label="Earned"><x-coin :amount="$data['coins'][1]" /></td>
                             <td data-label="Purchased so far">{{ number_format($data['running'][0]) }}</td>
                             <td data-label="Sold so far">{{ number_format($data['running'][1]) }}</td>
                         </tr>
@@ -119,7 +123,7 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th scope="col">{{ $group }}</th>
+                            <th scope="col">{{ $group }} @if ($rows === $prices)<x-coin /> <span class="visually-hidden">in GSCoins</span>@endif</th>
                             <th scope="col">Purchased</th>
                             <th scope="col">Sold</th>
                         </tr>
@@ -143,8 +147,8 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
     <script>
         Chart.defaults.font = { family: "Archivo, 'Segoe UI', sans-serif", size: 14 };
-        Chart.defaults.color = '#b8aeb7';
-        Chart.defaults.borderColor = '#373139';
+        Chart.defaults.color = '#b9acbb';
+        Chart.defaults.borderColor = '#3b3042';
         Chart.defaults.maintainAspectRatio = false;
         Chart.defaults.animation = false;
 
@@ -160,8 +164,8 @@
                     labels,
                     // Told apart by shape too, not only by color
                     datasets: [
-                        { label: 'Purchased', data: purchased, backgroundColor: '#3987e5', borderColor: '#3987e5', pointStyle: 'circle' },
-                        { label: 'Sold', data: sold, backgroundColor: '#c98500', borderColor: '#c98500', pointStyle: 'rect', borderDash: type === 'line' ? [6, 4] : [] }
+                        { label: 'Purchased', data: purchased, backgroundColor: '#6ea8ff', borderColor: '#6ea8ff', pointStyle: 'circle' },
+                        { label: 'Sold', data: sold, backgroundColor: '#f0476a', borderColor: '#f0476a', pointStyle: 'rect', borderDash: type === 'line' ? [6, 4] : [] }
                     ].map(dataset => ({ ...dataset, borderWidth: type === 'line' ? 2 : 0, pointRadius: 4, borderRadius: 4, maxBarThickness: 40 }))
                 },
                 options: {

@@ -29,7 +29,34 @@
     $filter = in_array($filter, ['all', 'cs2']) ? $filter : 'dota2';
 @endphp
 
+@if ($transactions->isNotEmpty())
+    <div class="totals">
+        <div>
+            <span class="muted">{{ $sections['purchased']['title'] }}</span>
+            <strong class="stat-value">{{ number_format($countedPurchased->count()) }}</strong>
+            <p><x-coin /> {{ number_format($countedPurchased->sum('price')) }} GSCoins spent</p>
+        </div>
+        <div>
+            <span class="muted">Sold items</span>
+            <strong class="stat-value">{{ number_format($countedSold->count()) }}</strong>
+            <p><x-coin /> {{ number_format($countedSold->sum('price')) }} GSCoins earned</p>
+        </div>
+        <div>
+            <span class="muted">Average purchase</span>
+            <strong class="stat-value"><x-coin :amount="$countedPurchased->avg('price') ?? 0" /></strong>
+            <p>Average sale: <x-coin :amount="$countedSold->avg('price') ?? 0" /></p>
+        </div>
+    </div>
+    <div class="listing-header">
+        <p class="muted">{{ $isAuction ? 'These totals count completed trades only.' : 'These totals include pending trades.' }}</p>
+        <a href="{{ route("user.{$type}-statistics") }}" class="btn">View statistics</a>
+    </div>
+@endif
+
 <div class="history-filter">
+    @if ($transactions->isNotEmpty())
+        <x-section-tabs label="Bought or sold" :tabs="collect($sections)->map(fn ($section) => [$section['title'], count($section['items'])])" />
+    @endif
     <div>
         <label class="filter-label" for="filter">Filter by game</label>
         <select id="filter" class="filter-select" autocomplete="off">
@@ -38,9 +65,6 @@
             <option value="dota2" @selected($filter === 'dota2')>Dota 2</option>
         </select>
     </div>
-    @if ($transactions->isNotEmpty())
-        <a href="{{ route("user.{$type}-statistics") }}" class="btn">View statistics</a>
-    @endif
 </div>
 
 @if ($transactions->isEmpty())
@@ -50,27 +74,6 @@
         <a href="{{ route('user.dashboard') }}" class="btn primary">Start trading</a>
     </div>
 @else
-    <div class="stats totals">
-        <div>
-            <span class="muted">{{ $sections['purchased']['title'] }}</span>
-            <strong class="stat-value">{{ number_format($countedPurchased->count()) }}</strong>
-            {{ number_format($countedPurchased->sum('price')) }} GSCoins spent
-        </div>
-        <div>
-            <span class="muted">Sold items</span>
-            <strong class="stat-value">{{ number_format($countedSold->count()) }}</strong>
-            {{ number_format($countedSold->sum('price')) }} GSCoins earned
-        </div>
-        <div>
-            <span class="muted">Average purchase</span>
-            <strong class="stat-value">{{ number_format($countedPurchased->avg('price') ?? 0) }}</strong>
-            Average sale: {{ number_format($countedSold->avg('price') ?? 0) }}
-        </div>
-    </div>
-    <p class="muted">{{ $isAuction ? 'These totals count completed trades only.' : 'These totals include pending trades.' }}</p>
-
-    <x-section-tabs label="Bought or sold" :tabs="collect($sections)->map(fn ($section) => [$section['title'], count($section['items'])])" />
-
     @foreach ($sections as $id => $section)
         <section id="{{ $id }}" @class(['listing-section', 'active' => $loop->first]) aria-label="{{ $section['title'] }}">
             @if ($section['items']->isEmpty())
@@ -97,15 +100,22 @@
                                 $item = $isAuction ? $trade->auctionItem : $trade->item;
                                 $person = $trade->{$section['person']};
                             @endphp
-                            <tr data-game="{{ [730 => 'cs2', 570 => 'dota2'][$item?->appid] ?? '' }}">
-                                <td data-label="Item"><strong>{{ $item->name ?? 'Item deleted' }}</strong></td>
+                            <tr data-game="{{ [730 => 'cs2', 570 => 'dota2'][$item?->appid] ?? '' }}" data-status="{{ $trade->status }}">
+                                <td data-label="Item">
+                                    <div class="trade-item">
+                                        @if ($item)
+                                            <x-rarity-tile :item="$item" class="thumb"><x-steam-image :item="$item" /></x-rarity-tile>
+                                        @endif
+                                        <strong>{{ $item->name ?? 'Item deleted' }}</strong>
+                                    </div>
+                                </td>
                                 <td data-label="Rarity">
                                     @if ($item)
                                         <x-rarity-tile :item="$item" class="rarity-label">{{ $item->rarity ?? 'Unknown' }}</x-rarity-tile>
                                     @endif
                                 </td>
                                 <td data-label="Game"><x-game-name :appid="$item?->appid" /></td>
-                                <td data-label="Price">{{ number_format($trade->price ?? 0) }} GSCoins</td>
+                                <td data-label="Price"><x-coin :amount="$trade->price ?? 0" /></td>
                                 <td data-label="{{ ucfirst($section['person']) }}">
                                     @if ($person)
                                         <a href="{{ route('profile.public', $person->username) }}">{{ $person->username }}</a>

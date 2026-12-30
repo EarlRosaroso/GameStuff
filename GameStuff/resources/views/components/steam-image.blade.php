@@ -22,7 +22,7 @@
 
 @if ($item->icon_url || $item->full_icon_url)
     {{-- Dota 2 pictures come with a background --}}
-    <img src="https://steamcommunity-a.akamaihd.net/{{ $image }}"
+    <img loading="lazy" src="https://steamcommunity-a.akamaihd.net/{{ $image }}"
         alt=""
         @class(['item-image', 'item-image-full' => $item->appid == 570])
         data-fallback1="https://community.cloudflare.steamstatic.com/{{ $image }}"

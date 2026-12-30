@@ -5,7 +5,8 @@
 <x-layout :title="($statusUnknown ? 'Payment Status Unavailable' : 'Payment Pending') . ' - GameStuff'">
     <div class="stack">
         <h1>{{ $statusUnknown ? 'Unable to Check Payment' : 'Payment Pending' }}</h1>
-        <div class="panel">
+        <div class="balance stack calm">
+            <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/></svg>
             @if ($statusUnknown)
                 <h2>Status Unavailable</h2>
                 <p>We couldn't check your payment status yet. Your payment may still go through.</p>
