@@ -34,9 +34,10 @@ class AuctionItemController extends Controller
         }
 
         $validated = $request->validate([
-            'steam_asset_id' => 'required|string|max:255',
-            'classid'        => 'required|string|max:255',
-            'instanceid'     => 'required|string|max:255',
+            // 253: cancelling adds '_c' to these ids, and the columns hold 255
+            'steam_asset_id' => 'required|string|max:253',
+            'classid'        => 'required|string|max:253',
+            'instanceid'     => 'required|string|max:253',
             'name'           => 'required|string|max:255',
             'icon_url'       => 'required|string|max:1000',
             'appid'          => 'required|integer|in:730,570',
@@ -63,7 +64,7 @@ class AuctionItemController extends Controller
             'reserve_price.gt' => 'Reserve Price must be greater than Starting Bid.',
         ]);
 
-        $item = AuctionItem::create([
+        $item = $this->createListing(AuctionItem::class, [
             'user_id'        => $user->id,
             'steam_asset_id' => $validated['steam_asset_id'],
             'classid'        => $validated['classid'],
@@ -85,6 +86,13 @@ class AuctionItemController extends Controller
             'processing'     => 0,
             'type'           => 'auction',
         ]);
+
+        if (!$item) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This item is already listed.',
+            ], 409);
+        }
 
         $tradeResponse = $this->sendTradeOffer($item, $user->steam_id);
 
@@ -114,6 +122,7 @@ class AuctionItemController extends Controller
                 'item_id' => $item->id,
                 'error'   => $e->getMessage(),
             ]);
+            $this->cancelUnsentListing($item);
             return ['success' => false, 'error' => 'Bot unreachable'];
         }
     }
