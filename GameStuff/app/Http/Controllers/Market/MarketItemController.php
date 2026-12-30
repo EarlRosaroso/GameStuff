@@ -32,9 +32,10 @@ class MarketItemController extends Controller
         }
 
         $validated = $request->validate([
-            'steam_asset_id' => 'required|string|max:255',
-            'classid'        => 'required|string|max:255',
-            'instanceid'     => 'required|string|max:255',
+            // 253: cancelling adds '_c' to these ids, and the columns hold 255
+            'steam_asset_id' => 'required|string|max:253',
+            'classid'        => 'required|string|max:253',
+            'instanceid'     => 'required|string|max:253',
             'name'           => 'required|string|max:255',
             'icon_url'       => 'required|string|max:1000',
             'appid'          => 'required|integer|in:730,570',
@@ -46,13 +47,20 @@ class MarketItemController extends Controller
         ]);
 
         // Only the bot reports the deposit, so the item starts as pending whatever the browser sends
-        $item = MarketItem::create($validated + [
+        $item = $this->createListing(MarketItem::class, $validated + [
             'user_id'            => $user->id,
             'bot_status'         => 'pending',
             'trade_locked_until' => null,
             'is_sold'            => 0,
             'type'               => 'market',
         ]);
+
+        if (!$item) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This item is already listed.',
+            ], 409);
+        }
 
         // fire bot action (send trade offer)
         $tradeResponse = $this->sendTradeOffer($item, $user->steam_id);
@@ -84,6 +92,7 @@ class MarketItemController extends Controller
                 'item_id' => $item->id,
                 'error'   => $e->getMessage(),
             ]);
+            $this->cancelUnsentListing($item);
             return ['success' => false, 'error' => 'Bot unreachable'];
         }
     }

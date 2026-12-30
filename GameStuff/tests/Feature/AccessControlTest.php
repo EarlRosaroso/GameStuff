@@ -122,7 +122,7 @@ class AccessControlTest extends CoinTestCase
         $this->actingAs($user)->postJson('/steam/items/store', $this->listing($forged + ['price' => '40']))
             ->assertOk()->assertJson(['success' => true, 'trade' => ['success' => true]]);
         $this->postJson('/auction/items/store', $this->listing($forged + [
-            'starting_bid' => '10', 'buyout_price' => '', 'end_time' => now()->addDays(8)->toDateTimeString(),
+            'steam_asset_id' => '12', 'starting_bid' => '10', 'buyout_price' => '', 'end_time' => now()->addDays(8)->toDateTimeString(),
         ]))->assertOk()->assertJson(['success' => true, 'trade' => ['success' => true]]);
 
         foreach ([MarketItem::where('user_id', $user->id), AuctionItem::where('user_id', $user->id)] as $query) {
