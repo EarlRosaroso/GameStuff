@@ -11,7 +11,6 @@
             ['For you', 'user.dashboard', 'm12 4 2.4 5 5.6.7-4.1 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5L4 9.7 9.6 9 12 4Z', '#recommended'],
         ],
         'Sell' => [
-            ['List an item', 'steam.inventory', 'M12 5v14M5 12h14'],
             ['My listings', 'user.market-listings', 'M4 4h8l8 8-8 8-8-8V4Zm4 4h.01'],
             ['My auctions', 'user.auction-listings', 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'],
         ],
@@ -25,7 +24,9 @@
             ['Auction history', 'user.auction-history', 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6'],
         ],
         'Account' => [
-            ['Notifications', 'user.notifications', 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1h-15L6 17Zm4 4h4'],
+            $user?->is_admin // admins have no profile page and no bell
+                ? ['Notifications', 'user.notifications', 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1h-15L6 17Zm4 4h4']
+                : ['Profile', 'user.profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9c0-4 3-6 7-6s7 2 7 6'],
             ['Reports', 'reports.index', 'M6 21V4h12l-3 4 3 4H6'],
         ],
     ];
@@ -36,6 +37,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title }}</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @auth
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @endauth
@@ -56,14 +58,19 @@
                             $hash = $entry[3] ?? '';
                         @endphp
                         <a href="{{ route($route) . $hash }}" class="menu-item"
-                            @if (request()->routeIs($route) && in_array($hash, ['', '#listed'])) aria-current="page" @endif
-                            @if ($route === 'steam.inventory' && !$user->steam_id) onclick="showSteamLoginModal(); return false" @endif>
+                            @if (request()->routeIs($route) && in_array($hash, ['', '#listed'])) aria-current="page" @endif>
                             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
                             {{ $label }}
                         </a>
                     @endforeach
                 </div>
             @endforeach
+            <a href="{{ route('steam.inventory') }}" class="btn primary"
+                @if (request()->routeIs('steam.inventory')) aria-current="page" @endif
+                @if (!$user->steam_id) onclick="showSteamLoginModal(); return false" @endif>
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                List an item
+            </a>
         </nav>
     @endauth
 
@@ -87,15 +94,21 @@
                 @else
                     @unless ($user->is_admin)
                         <a href="{{ route('topup.page') }}" class="wallet">
-                            <span><strong>{{ number_format($user->gs_coins ?? 0) }}</strong> GSCoins</span>
-                            <span class="muted" title="Coins held for bids, purchases and cash-outs">{{ number_format($user->locked_gscoins ?? 0) }} on hold</span>
+                            <x-coin />
+                            <span>
+                                <strong>{{ number_format($user->gs_coins ?? 0) }}</strong> <span class="visually-hidden">GSCoins</span>
+                                <span class="muted" title="Coins held for bids, purchases and cash-outs">{{ number_format($user->locked_gscoins ?? 0) }} on hold</span>
+                            </span>
+                            <span class="wallet-add">
+                                <svg class="icon" role="img" aria-label="Top up" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                            </span>
                         </a>
 
                         <div class="notification-container">
                             <button type="button" class="icon-btn" id="messagesDropdownBtn" aria-label="Notifications">
                                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1h-15L6 17Zm4 4h4"/></svg>
-                                <span class="notification-badge hidden" id="notif-count">0</span>
                             </button>
+                            <span class="notification-badge hidden" id="notif-count">0</span>
                             <div class="notification-dropdown" id="notif-list">
                                 <div class="notification-header">
                                     <a href="{{ route('user.notifications') }}">All notifications</a>
@@ -109,7 +122,7 @@
                     @endunless
 
                     <div class="profile-container">
-                        <button type="button" class="icon-btn profile-circle" id="profileDropdownBtn" aria-label="Your profile">
+                        <button type="button" class="icon-btn avatar" id="profileDropdownBtn" aria-label="Your profile">
                             {{ Str::upper(Str::substr($user->username, 0, 1)) }}
                             @if ($user->profile?->profile_picture)
                                 <img src="{{ asset('storage/' . $user->profile->profile_picture) }}" alt="" onerror="this.remove()">

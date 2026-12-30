@@ -20,10 +20,14 @@ class MarketLayoutTest extends CoinTestCase
             $page->assertOk()
                 ->assertSee('css/app.css')
                 ->assertDontSee('<style', false)
-                ->assertSee('Counter-Strike 2, ★ Covert Knife')
+                ->assertSee('<link rel="icon" href="' . asset('favicon.svg') . '"', false)
+                ->assertSee('<span>Game<b>Stuff</b></span>', false)
+                ->assertSee('<span class="tag">CS2</span>', false)
+                ->assertSee('class="item-rarity" style="--rarity: #d03a45">★ Covert Knife</p>', false)
                 ->assertDontSee('value="7300"', false)
-                ->assertSee('background: #a03038', false)
-                ->assertSee('background: #4a434d', false);
+                ->assertSee('--rarity: #6a5f70', false)
+                ->assertSeeInOrder(['class="coin"', '1,250 <span class="visually-hidden">GSCoins</span>'], false)
+                ->assertSee('src="' . asset('no-picture.svg') . '"', false); // these items have no picture
 
             // The filters compare the option value with data-appid
             $html = $page->getContent();
@@ -43,6 +47,8 @@ class MarketLayoutTest extends CoinTestCase
             $html = $this->actingAs($this->user())->get('/user/dashboard')->assertOk()->getContent();
             preg_match('/<section class="ending-soon".*?<\/section>/s', $html, $match);
 
+            $this->assertSame((int) (bool) $match, substr_count($html, '<article class="feature"'));
+
             return trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('/<script>.*?<\/script>/s', '', $match[0] ?? ''))));
         };
 
@@ -50,15 +56,41 @@ class MarketLayoutTest extends CoinTestCase
         $add('Ended', now()->subMinute());
         $this->assertSame('', $strip());
 
-        $add('Fourth', now()->addDays(9));
+        $large = fn ($name, $bid, $time) => "Auction ending soon {$name} Counter-Strike 2 {$bid} GSCoins Ends in {$time} Place a bid";
         $add('Third', now()->addHours(51));
-        $add('First', now()->addMinutes(312), ['highest_bidder_id' => $this->user()->id, 'current_bid' => 2350]);
+        $this->assertSame($large('Third', 'Starting bid 10', '2d 3h'), $strip());
         $add('Second', now()->addHours(20));
+        $this->assertSame($large('Second', 'Starting bid 10', '20h 0m') . ' Ends in 2d 3h Third Starting bid 10 GSCoins', $strip());
+        $add('First', now()->addMinutes(312), ['highest_bidder_id' => $this->user()->id, 'current_bid' => 2350]);
+        $add('Fourth', now()->addDays(9));
         $this->assertSame(
-            'Ends in 5h 12m First Bid 2,350 Ends in 20h 0m Second Starting bid 10 Ends in 2d 3h Third Starting bid 10',
+            $large('First', 'Current bid 2,350', '5h 12m')
+                . ' Ends in 20h 0m Second Starting bid 10 GSCoins Ends in 2d 3h Third Starting bid 10 GSCoins',
             $strip()
         );
-        $this->get('/user/dashboard')->assertSee('href="' . route('user.view-auction-item', [730, 2, 3, 1]) . '" class="ending-item"', false);
+        $url = route('user.view-auction-item', [730, 2, 3, 1]);
+        $this->get('/user/dashboard')
+            ->assertSee('href="' . $url . '" class="ending-item"', false)
+            ->assertSee('href="' . $url . '" class="btn">Place a bid</a>', false);
+    }
+
+    public function test_the_game_banners_count_and_show_the_items_on_the_market(): void
+    {
+        $listed = ['trade_locked_until' => now()->subDay()];
+        $this->marketItem($this->user(), 10)->update($listed);
+        $this->marketItem($this->user(), 10)->update($listed + ['icon_url' => 'cs-picture']);
+        $this->marketItem($this->user(), 10); // still locked, so not on the market
+        $this->marketItem($this->user(), 10)->update($listed + ['appid' => 570]);
+        $this->auction($this->user(), $listed);
+
+        $html = $this->actingAs($this->user())->get('/user/dashboard')->assertOk()->getContent();
+        preg_match_all('/<button type="button" class="game-banner" data-game="(\d+)".*?<\/button>/s', $html, $banners);
+
+        $this->assertSame(['730', '570'], $banners[1]);
+        $this->assertStringContainsString('<span>2 items</span>', $banners[0][0]);
+        $this->assertStringContainsString('economy/image/cs-picture"', $banners[0][0]);
+        $this->assertStringContainsString('<span>1 item</span>', $banners[0][1]);
+        $this->assertStringNotContainsString('<img', $banners[0][1]);
     }
 
     public function test_the_menu_opens_the_market_sections_and_asks_for_steam(): void
@@ -68,7 +100,13 @@ class MarketLayoutTest extends CoinTestCase
             ->assertSee('href="' . route('user.dashboard') . '#auction"', false)
             ->assertSee('href="' . route('user.dashboard') . '#recommended"', false)
             ->assertSeeInOrder(['2,450', '300 on hold'])
+            ->assertSee('href="' . route('user.profile') . '" class="menu-item"', false)
+            ->assertDontSee('href="' . route('user.notifications') . '" class="menu-item"', false) // the bell has it
             ->assertDontSee('showSteamLoginModal');
+
+        $this->actingAs($this->admin())->get('/user/dashboard')
+            ->assertDontSee('href="' . route('user.profile') . '"', false)
+            ->assertSee('href="' . route('user.notifications') . '" class="menu-item"', false);
 
         $user->update(['steam_id' => null]);
         $this->actingAs($user->fresh())->get('/user/dashboard')
