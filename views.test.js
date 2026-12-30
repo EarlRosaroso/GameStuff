@@ -231,7 +231,9 @@ function field(id, pattern) {
 
 function fakeForm(inputs, button) {
   const form = {
-    ...element(), sent: 0, querySelector: () => button, querySelectorAll: () => inputs.filter((input) => !input.disabled),
+    ...element(), sent: 0, elements: Object.fromEntries(inputs.map((input) => [input.id, input])),
+    querySelector: (selector) => (selector === '[aria-invalid=true]' ? inputs.find((input) => input.attributes['aria-invalid'] === 'true') : button),
+    querySelectorAll: () => inputs.filter((input) => !input.disabled),
     requestSubmit(submitter = null) {
       let defaultPrevented = false;
       form.submit({ submitter, get defaultPrevented() { return defaultPrevented; }, preventDefault() { defaultPrevented = true; } });
@@ -247,7 +249,7 @@ function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /
   const button = { disabled: false, textContent: 'Verify', dataset: { busy: 'Verifying...' } };
   const reveal = { ...element(), textContent: 'Show', dataset: { reveals: 'password' } };
   const form = fakeForm(inputs, button);
-  const elements = { registerForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
+  const elements = { registerForm: form, reportForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
   const main = element();
   const timers = [];
   const context = vm.createContext({
@@ -557,6 +559,98 @@ test('profile: the picture check, the preview and Cancel', () => {
   editProfileForm.reset();
   assert.strictEqual(picturePreview.hidden, true);
   assert.deepStrictEqual(choose(null), ['', 'x', true]); // the choice was cancelled
+});
+
+function reportPage() {
+  const dialog = { ...element(), dataset: {}, shown: 0 };
+  const page = signInPage(scripts('components/report-form'), { type: /./, description: /./, image: /./ }, { reportSent: dialog });
+  const { context, form, image } = page;
+  dialog.showModal = () => { dialog.shown++; image.blur(); }; // it takes the focus
+  image.accept = 'image/jpeg,image/png,image/gif';
+  form.action = '/reports';
+  const clear = form.reset;
+  form.reset = () => { for (const input of Object.values(form.elements)) input.value = ''; clear(); };
+  Object.assign(context, { console: { error() {} }, location: {}, FormData: function (from) { this.from = from; } });
+  const choose = (type, size = 2 * 1024 * 1024) => {
+    Object.assign(image, { value: type ? 'x' : '', files: type ? [{ type, size }] : [] });
+    image.input();
+    image.change();
+    image.blur();
+    return page.message('image');
+  };
+  return {
+    ...page, dialog, choose, requests: [],
+    errors: () => ['type', 'description', 'image'].map(page.message),
+    fill() { page.type('bugs', form.elements.type); page.type('It broke', form.elements.description); choose('image/png'); },
+    async send(reply) {
+      context.fetch = async (url, options) => { this.requests.push([url, options]); const [status, body] = reply(); return { status, ok: status < 300, json: async () => JSON.parse(body) }; };
+      form.requestSubmit();
+      const busy = [page.button.disabled, page.button.textContent];
+      await new Promise(setImmediate);
+      assert.deepStrictEqual([page.button.disabled, page.button.textContent, form.sent], [false, 'Verify', 0]);
+      return busy;
+    },
+  };
+}
+
+test('report: every field is checked before sending, and Reset clears the messages', async () => {
+  const page = reportPage();
+  const { form, type, choose, errors, requests } = page;
+  const { type: kind, description, image } = form.elements;
+  assert.deepStrictEqual(await page.send(), [false, 'Verify']);
+  assert.deepStrictEqual([errors(), kind.focused, description.focused], [['Wrong type', 'Wrong description', 'Wrong image'], true, undefined]);
+
+  page.fill();
+  type('  \n', description);
+  await page.send();
+  assert.deepStrictEqual([errors(), description.focused], [['', 'Wrong description', ''], true]);
+  type('x', description);
+  assert.deepStrictEqual(errors(), ['', '', '']);
+
+  assert.strictEqual(choose('image/svg+xml'), 'Please select a JPG, PNG or GIF image');
+  await page.send();
+  assert.ok(image.focused);
+  assert.strictEqual(choose('image/png', 2 * 1024 * 1024 + 1), 'The image is larger than 2 MB. Please select a smaller one');
+  assert.strictEqual(choose(null), 'Wrong image');
+  assert.strictEqual(choose('image/gif'), '');
+  assert.deepStrictEqual(requests, []);
+
+  choose('text/plain');
+  form.reset();
+  assert.deepStrictEqual([errors(), image.validationMessage], [['', '', ''], '']);
+});
+
+test('report: sending, also when it fails', async () => {
+  const page = reportPage();
+  const { form, dialog, context, errors } = page;
+  const get = context.document.getElementById;
+  page.fill();
+  const failures = [
+    [() => [419, '{"message":"CSRF token mismatch."}'], 'Your session has expired. Copy your text, reload the page and try again.'],
+    [() => [500, '<html>'], 'Please try again.'],
+    [() => [200, '<html>'], 'Please try again.'],
+    [() => { throw new TypeError('offline'); }, 'Network error. Please try again.'],
+    [() => [422, JSON.stringify({ errors: { reported_user_id: [HOSTILE[0]] } })], HOSTILE[0]],
+  ];
+  for (const [reply, problem] of failures) {
+    assert.deepStrictEqual(await page.send(reply), [true, 'Sending...']);
+    assert.deepStrictEqual([get('reportError').textContent, form.elements.description.value], [`Your report was not sent. ${problem}`, 'It broke']);
+  }
+  await page.send(() => [422, JSON.stringify({ errors: { description: [HOSTILE[0]], image: ['Too big.', 'x'] } })]);
+  assert.deepStrictEqual([errors(), get('descriptionError').innerHTML, get('reportError').textContent], [['', HOSTILE[0], 'Too big.'], '', '']);
+  assert.deepStrictEqual([form.elements.description.focused, form.elements.image.focused, dialog.shown], [true, undefined, 0]);
+
+  await page.send(() => [200, JSON.stringify({ success: true, message: HOSTILE[0] })]);
+  const [url, { method, headers, body }] = page.requests.at(-1);
+  assert.deepStrictEqual([url, method, headers['X-Requested-With'], body.from === form], ['/reports', 'POST', 'XMLHttpRequest', true]);
+  assert.deepStrictEqual([dialog.shown, get('reportMessage').textContent, get('reportMessage').innerHTML], [1, HOSTILE[0], '']);
+  assert.deepStrictEqual([form.elements.description.value, errors()], ['', ['', '', '']]);
+
+  dialog.close();
+  assert.ok(!('href' in context.location)); // the general page stays
+  dialog.dataset.next = '/user/dashboard';
+  dialog.close();
+  assert.strictEqual(context.location.href, '/user/dashboard');
 });
 
 test('seller-rating: a rating is sent once and the new average is shown', async () => {
