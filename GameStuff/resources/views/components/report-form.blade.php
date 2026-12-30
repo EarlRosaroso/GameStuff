@@ -8,16 +8,7 @@
         {{ $slot }}
     </header>
 
-    @if (session('success'))
-        <p class="notice" role="status">{{ session('success') }}</p>
-    @endif
-    @if (session('error') || $errors->any())
-        <div class="notice error" role="alert">
-            @foreach (array_filter([session('error'), ...$errors->all()]) as $message)
-                <p>{{ $message }}</p>
-            @endforeach
-        </div>
-    @endif
+    <x-notices />
 
     <form class="panel" method="POST" action="{{ route('reports.store') }}" id="reportForm" enctype="multipart/form-data" novalidate>
         @csrf

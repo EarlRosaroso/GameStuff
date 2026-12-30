@@ -1,8 +1,6 @@
 <script src="{{ asset('js/escape-html.js') }}"></script>
 <script>
     // Notification functions
-    const bladeUser = @json(auth()->user());
-
     function formatTimeAgo(dateString) {
         const date = new Date(dateString);
         const now = new Date();
@@ -239,6 +237,17 @@
                             <div class="notification-type auction_purchase">AUCTION PURCHASED • NEW</div>
                             <div class="notification-content">
                                 ${message}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
+                } else if (n.type === 'user_report') {
+                    content = `
+                        <a href="/admin/reports" class="notif-link" data-type="user_report" style="text-decoration: none; color: inherit; display: block;">
+                            <div class="notification-type user_report">USER REPORT • NEW</div>
+                            <div class="notification-content">
+                                <strong>Report #${getValue('report_id')}</strong><br>
+                                ${getValue('reporter_name')} (UID ${getValue('reporter_id')}) - ${getValue('report_type')}
                             </div>
                             <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
                         </a>
@@ -523,7 +532,6 @@
 
     // Initialize notifications on page load
     document.addEventListener('DOMContentLoaded', function() {
-        console.log('👤 Blade user:', bladeUser);
         loadNotificationsWithRetry();
     });
 </script>

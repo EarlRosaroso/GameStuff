@@ -174,10 +174,16 @@ class ReportController extends Controller
         }
 
         // Send plain text email
-        Mail::raw($request->message, function ($mail) use ($recipientEmail, $report) {
-            $mail->to($recipientEmail)
-                ->subject("Response to your report #{$report->id}");
-        });
+        try {
+            Mail::raw($request->message, function ($mail) use ($recipientEmail, $report) {
+                $mail->to($recipientEmail)
+                    ->subject("Response to your report #{$report->id}");
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->back()->withInput()->with('error', 'The email could not be sent. The mail server may have refused the address.');
+        }
 
         return redirect()->back()->with('success', 'Email sent to the submitter successfully.');
     }
