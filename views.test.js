@@ -226,7 +226,7 @@ test('user-listings: relisting uses the starting bid that was just saved', async
 
 // --- SIGN-IN PAGES: whole scripts run, in the order of the page, with a fake DOM and clock ---
 const scripts = (name) => [...view(name).matchAll(/<script(?: src="{{ asset\('(.*?)'\) }}")?>(.*?)<\/script>/gs)]
-  .map(([, file, code]) => (file ? read(`public/${file}`) : code.replace(/{{ route\('(.*?)'\) }}/g, '/$1').replace('@json($seller->id)', '7')));
+  .map(([, file, code]) => (file ? read(`public/${file}`) : code.replace(/{{ route\('(.*?)'\) }}/g, '/$1').replace('@json($seller->id)', '7').replace(/@if .*?@endif/gs, '')));
 
 function field(id, pattern) {
   return {

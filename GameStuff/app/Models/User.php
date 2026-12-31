@@ -144,6 +144,16 @@ class User extends Authenticatable
         return $this->steam_id && str_ends_with(strtolower($this->email), '@steam');
     }
 
+    /**
+     * Logged in with a password reset code less than 15 minutes ago, so a new password does not need the current one
+     */
+    public function canResetPassword(): bool
+    {
+        $permission = session('password_reset_permission');
+
+        return $permission && $permission['user_id'] === $this->id && $permission['expires_at'] > now()->timestamp;
+    }
+
     public function topUps()
     {
         return $this->hasMany(TopUp::class);

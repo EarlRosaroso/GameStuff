@@ -71,14 +71,14 @@ class ForgotPasswordController extends Controller
 
         // The code replaces the password, not the second factor
         if ($user->two_factor_enabled) {
-            return app(LoginController::class)->startTwoFactor($request, $user);
+            return app(LoginController::class)->startTwoFactor($request, $user, true);
         }
 
         // Login user automatically
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('user.dashboard')->with('success', 'Verified! You are now logged in.');
+        return app(LoginController::class)->allowPasswordReset($user);
     }
 
     // Unknown emails are limited too, so they behave the same

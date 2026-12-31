@@ -97,6 +97,26 @@ class ProfilePagesTest extends CoinTestCase
         $this->assertStringContainsString('name="current_password"', $form());
     }
 
+    public function test_a_password_reset_hides_only_the_current_password_of_the_password_form(): void
+    {
+        $user = $this->user();
+        $page = fn (int $seconds) => $this->main($this->actingAs($user)->withSession(['password_reset_permission' => [
+            'user_id' => $user->id, 'expires_at' => now()->addSeconds($seconds)->timestamp,
+        ]])->get('/user/profile'));
+        $form = fn (string $main, string $type) => strstr(strstr($main, "account/change-$type"), '</form>', true);
+        $open = '[data-section="settings"]\').click()';
+
+        $main = $page(60);
+        $this->assertStringContainsString('name="new_password"', $form($main, 'password'));
+        $this->assertStringNotContainsString('name="current_password"', $form($main, 'password'));
+        $this->assertStringContainsString('name="current_password"', $form($main, 'email'));
+        $this->assertStringContainsString($open, $main);
+
+        $main = $page(0);
+        $this->assertStringContainsString('name="current_password"', $form($main, 'password'));
+        $this->assertStringNotContainsString($open, $main);
+    }
+
     public function test_an_account_change_ends_with_its_message(): void
     {
         $user = $this->user();
