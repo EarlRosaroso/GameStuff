@@ -36,7 +36,7 @@
             </div>
             <label class="check">
                 <input type="checkbox" name="agree" required>
-                I agree to the Terms of Service and understand that my GSCoins are added after GCash confirms the payment.
+                <span>I agree to the <a href="{{ route('terms') }}" target="_blank">Terms of Service</a> and understand that my GSCoins are added after GCash confirms the payment.</span>
             </label>
             <p class="form-errors" id="payError" role="alert"></p>
             <button type="submit" class="btn primary" id="payButton" disabled>Pay PHP 500 with GCash</button>

@@ -67,7 +67,7 @@
             @if ($closed)
                 <p class="notice" id="blockNotice" role="status">
                     @if ($senderIsMuted)
-                        You have been muted by the Admin. Please check your email from gamestuffcs@gmail.com to see the reason.
+                        You have been muted by an admin. Check your email for the reason, or write to {{ config('app.contact_email') }}.
                     @elseif ($blockedMe)
                         You are blocked by this user.
                     @else

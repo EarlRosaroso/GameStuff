@@ -183,7 +183,7 @@ class MessagePagesTest extends CoinTestCase
 
         $toggle($other)->assertSee('<p class="notice" role="status">User unblocked.</p>', false);
         $user->forceFill(['is_muted' => 1])->save();
-        $this->assertSame(['You have been muted by the Admin. Please check your email from gamestuffcs@gmail.com to see the reason.', true, true, true, 'Block user'],
+        $this->assertSame(['You have been muted by an admin. Check your email for the reason, or write to gamestuff.support@gmail.com.', true, true, true, 'Block user'],
             $state($this->page($url, $user)));
 
         $toggle($user)->assertSee('<p>You cannot block yourself.</p>', false);

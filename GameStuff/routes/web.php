@@ -29,6 +29,12 @@ use App\Http\Controllers\{
 Route::get('/', [GuestDashboardController::class, 'index'])->name('home');
 Route::get('/guest/dashboard', [GuestDashboardController::class, 'index'])->name('guest.dashboard');
 
+// Information pages, linked in the footer
+Route::view('/terms', 'pages.terms')->name('terms');
+Route::view('/privacy', 'pages.privacy')->name('privacy');
+Route::view('/contact', 'pages.contact')->name('contact');
+Route::view('/help', 'pages.help')->name('help');
+
 // Auth
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);

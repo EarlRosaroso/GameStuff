@@ -61,6 +61,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Contact Email
+    |--------------------------------------------------------------------------
+    |
+    | The address that the pages tell visitors to write to. The site sends its
+    | own emails from another one, see config/mail.php.
+    |
+    */
+
+    'contact_email' => 'gamestuff.support@gmail.com',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
