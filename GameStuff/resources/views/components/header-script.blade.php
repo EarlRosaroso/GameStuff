@@ -91,7 +91,7 @@
                     const link = `/user/${getId('from_user_id')}/message`;
 
                     content = `
-                        <a href="${link}" class="notif-link" data-user="${getId('from_user_id')}" data-type="message" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="${link}" class="notif-link" data-user="${getId('from_user_id')}" data-type="message">
                             <div class="notification-type message">MESSAGE • NEW</div>
                             <div class="notification-content">
                                 ${username}: "${message}"
@@ -106,7 +106,7 @@
                     const message = n.message == null ? `Your item "${itemName}" has been purchased by ${buyerUsername} for ${price} GSCoins.` : getValue('message');
 
                     content = `
-                        <a href="/market/history" class="notif-link" data-type="purchase" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/market/history" class="notif-link" data-type="purchase">
                             <div class="notification-type purchase">PURCHASE • NEW</div>
                             <div class="notification-content">
                                 ${message}
@@ -124,7 +124,7 @@
                     const assetid = getId('steam_asset_id');
 
                     content = `
-                        <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_bid" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_bid">
                             <div class="notification-type auction_bid">AUCTION BID • NEW</div>
                             <div class="notification-content">
                                 ${bidder} placed a bid of ${amount} GSCoins on "${item}".
@@ -143,7 +143,7 @@
                     const assetid = getId('steam_asset_id');
 
                     content = `
-                        <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_outbid" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_outbid">
                             <div class="notification-type auction_outbid">OUTBID • NEW</div>
                             <div class="notification-content">
                                 You were outbid on "${item}". Previous bid: ${prevAmount} GSCoins. New bid: ${newBidder} with ${newAmount} GSCoins.
@@ -158,7 +158,7 @@
                     const itemId = getId('item_id');
 
                     content = `
-                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_closed" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_closed">
                             <div class="notification-type auction_closed">AUCTION CLOSED • NEW</div>
                             <div class="notification-content">
                                 Your auction "${item}" was won by ${winner} for ${amount} GSCoins.
@@ -173,7 +173,7 @@
                     const itemId = getId('item_id');
 
                     content = `
-                        <a href="/auction/${itemId}/receive" class="notif-link" data-type="auction_won" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${itemId}/receive" class="notif-link" data-type="auction_won">
                             <div class="notification-type auction_won">AUCTION WON • NEW</div>
                             <div class="notification-content">
                                 You won the auction "${item}" from ${seller} for ${amount} GSCoins.
@@ -188,7 +188,7 @@
                     const itemId = getId('item_id');
 
                     content = `
-                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_lost" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_lost">
                             <div class="notification-type auction_lost">AUCTION LOST • NEW</div>
                             <div class="notification-content">
                                 You lost the auction "${item}". Final winning bid: ${amount} GSCoins by ${winner}.
@@ -203,7 +203,7 @@
                     const itemId = getId('item_id');
 
                     content = `
-                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_end" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_end">
                             <div class="notification-type auction_end">AUCTION ENDED • NEW</div>
                             <div class="notification-content">
                                 Auction for "${item}" has ended. Winner: ${winner} (${amount} GSCoins).
@@ -218,7 +218,7 @@
                     const itemId = getId('item_id');
 
                     content = `
-                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_end_seller" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${itemId}" class="notif-link" data-type="auction_end_seller">
                             <div class="notification-type auction_end_seller">AUCTION ENDED • NEW</div>
                             <div class="notification-content">
                                 Auction for "${item}" has ended. Winner: ${winner} (${amount} GSCoins).
@@ -233,7 +233,7 @@
                     const message = n.message == null ? `Your auction item "${item}" was purchased by ${buyer} for ${amount} GSCoins.` : getValue('message');
 
                     content = `
-                        <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_purchase" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_purchase">
                             <div class="notification-type auction_purchase">AUCTION PURCHASED • NEW</div>
                             <div class="notification-content">
                                 ${message}
@@ -243,7 +243,7 @@
                     `;
                 } else if (n.type === 'user_report') {
                     content = `
-                        <a href="/admin/reports" class="notif-link" data-type="user_report" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="/admin/reports" class="notif-link" data-type="user_report">
                             <div class="notification-type user_report">USER REPORT • NEW</div>
                             <div class="notification-content">
                                 <strong>Report #${getValue('report_id')}</strong><br>
@@ -256,7 +256,7 @@
                     const message = getValue('message', 'System announcement.');
 
                     content = `
-                        <a href="#" class="notif-link" data-type="system" style="text-decoration: none; color: inherit; display: block;">
+                        <a href="#" class="notif-link" data-type="system">
                             <div class="notification-type system">SYSTEM • ANNOUNCEMENT</div>
                             <div class="notification-content">
                                 ${message}
@@ -267,7 +267,7 @@
                 } else {
                     const message = getValue('message', 'Notification');
                     content = `
-                        <div style="text-decoration: none; color: inherit; display: block;">
+                        <div>
                             <div class="notification-type">NOTIFICATION • NEW</div>
                             <div class="notification-content">
                                 ${message}
@@ -287,9 +287,8 @@
             // Show user-friendly error message
             listEl.innerHTML = `
                 <div class="no-notifications error-state">
-                    <i class="fas fa-exclamation-triangle" style="color: #ff6b6b; margin-bottom: 8px;"></i>
                     <div>Failed to load notifications</div>
-                    <small style="color: #999; margin-top: 4px;">Please try again later</small>
+                    <small>Please try again later</small>
                 </div>
             `;
             
@@ -312,7 +311,7 @@
             
             // Show loading state
             const originalText = markAllReadBtn.innerHTML;
-            markAllReadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Marking...';
+            markAllReadBtn.innerHTML = 'Marking...';
             markAllReadBtn.disabled = true;
             
             // Use API route
@@ -332,7 +331,7 @@
             console.log('✅ Mark all read result:', result);
             
             // Show success feedback
-            markAllReadBtn.innerHTML = '<i class="fas fa-check"></i> All marked read!';
+            markAllReadBtn.innerHTML = 'All marked read!';
             markAllReadBtn.style.background = 'var(--primary)';
             
             // Update badge count
@@ -356,12 +355,12 @@
             console.error('❌ Error marking notifications as read:', error);
             
             // Show error feedback
-            markAllReadBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Failed!';
+            markAllReadBtn.innerHTML = 'Failed!';
             markAllReadBtn.style.background = 'var(--danger)';
             
             // Reset button after delay
             setTimeout(() => {
-                markAllReadBtn.innerHTML = '<i class="fas fa-check-double"></i> Mark all as read';
+                markAllReadBtn.innerHTML = 'Mark all as read';
                 markAllReadBtn.style.background = '';
                 markAllReadBtn.disabled = false;
             }, 2000);

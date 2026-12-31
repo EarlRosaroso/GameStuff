@@ -18,6 +18,7 @@ class SystemAnnouncementsController extends Controller
                 $query->where('is_admin', 1); // ✅ Only notifications for admin users
             })
             ->latest()
+            ->latest('id')
             ->get();
 
         return view('admin.system-announcements', compact('systemAnnouncements'));

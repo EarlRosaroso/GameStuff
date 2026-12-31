@@ -28,10 +28,9 @@ class SignInPagesTest extends CoinTestCase
             $this->actingAs($this->user());
         }
         $page = $this->get($url)->assertOk()->assertSee('css/app.css')->assertSee('js/sign-in.js')
-            ->assertDontSee('<style', false)->assertDontSee('bg-element')->assertDontSee('googleapis');
+            ->assertDontSee('<style', false)->assertDontSee('bg-element')->assertDontSee('googleapis')->assertDontSee('font-awesome');
         $html = $page->getContent();
         $this->assertSame(1, substr_count($html, '<h1>'));
-        $this->assertSame($url === '/account/verify' ? 1 : 0, substr_count($html, 'font-awesome')); // the layout loads it for its own icons
 
         // Every field has a label, and every message that a field names exists
         preg_match_all('/<input type="(?:text|email|password)"[^>]*?\bid="(\w+)"[^>]*?aria-describedby="([^"]+)"/s', $html, $fields, PREG_SET_ORDER);

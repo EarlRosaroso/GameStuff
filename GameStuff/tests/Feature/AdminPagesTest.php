@@ -2,17 +2,23 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuctionItem;
 use App\Models\AuctionTransaction;
+use App\Models\MarketItem;
 use App\Models\MarketTransaction;
+use App\Models\Notification;
 use App\Models\Report;
 use App\Models\TopUp;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class AdminPagesTest extends CoinTestCase
 {
     public function test_admins_have_their_own_menu_and_a_bell(): void
     {
+        Http::fake(['steamcommunity.com/inventory/*' => Http::response(['success' => 1])]);
         $menu = function (User $user, string $url) {
             $html = $this->actingAs($user)->get($url)->assertOk()
                 ->assertSee('id="messagesDropdownBtn"', false)->assertDontSee('two_factor_email')->getContent();
@@ -26,13 +32,15 @@ class AdminPagesTest extends CoinTestCase
             'Bot inventory', 'User listings', 'Market', 'Announcements'];
         foreach (['/admin' => 'Dashboard', '/admin/dashboard' => 'Dashboard', '/admin/accounts' => 'Accounts', '/admin/reports' => 'Reports',
             '/admin/user-transactions' => 'Transactions', '/view-topup-reports' => 'Top-ups', '/view-topup-stats' => 'Top-up statistics',
-            '/admin/cashouts' => 'Cash-outs', '/user/dashboard' => 'Market'] as $url => $current) {
+            '/admin/cashouts' => 'Cash-outs', '/bot-inventory' => 'Bot inventory', '/admin/gamestuff-inventory' => 'User listings',
+            '/system-announcements' => 'Announcements', '/user/dashboard' => 'Market'] as $url => $current) {
             $this->assertSame([$areas, $current, false], $menu($this->admin(), $url));
         }
         $this->assertSame([['Market', 'Auctions', 'For you', 'My listings', 'My auctions', 'Wallet', 'Top-up history', 'Cash out',
             'Market history', 'Auction history', 'Profile', 'Reports'], 'Market', true], $menu($this->user(), '/user/dashboard'));
 
-        foreach (['/admin', '/admin/dashboard', '/admin/accounts', '/admin/reports', '/admin/user-transactions', '/view-topup-reports', '/view-topup-stats', '/admin/cashouts'] as $url) {
+        foreach (['/admin', '/admin/dashboard', '/admin/accounts', '/admin/reports', '/admin/user-transactions', '/view-topup-reports', '/view-topup-stats', '/admin/cashouts',
+            '/bot-inventory', '/admin/gamestuff-inventory', '/system-announcements'] as $url) {
             $this->get($url)->assertForbidden();
         }
     }
@@ -210,5 +218,105 @@ class AdminPagesTest extends CoinTestCase
         $this->assertSame([$first->format('M j') => 100.0, now()->format('M j') => 75.0], $data['days']->filter()->all());
         $this->assertEquals(['GCash' => 6, 'PayPal' => 1], $data['methods']->all());
         $this->assertEquals(['Completed' => 4, 'Pending' => 1, 'Failed' => 2], $data['statuses']->all());
+    }
+
+    public function test_an_announcement_reaches_every_user_once_and_the_page_says_so(): void
+    {
+        Notification::query()->delete();
+        [$ann, $bob, $admin, $other] = [$this->user(), $this->user(), $this->admin(), $this->admin()];
+        $received = fn () => array_map(fn ($user) => Notification::where('user_id', $user->id)->count(), [$ann, $bob, $admin, $other]);
+
+        $html = $this->actingAs($admin)->get('/system-announcements')->assertSee('No announcements have been sent yet.')
+            ->assertSee('data-busy="Sending..."', false)->assertSee('js/sign-in.js')->getContent();
+        $this->assertSame(1, preg_match('~<form class="panel" action="([^"]+)" method="POST".*?name="_token".*?<textarea[^>]* name="(\w+)"[^>]* maxlength="255"~s', $html, $form));
+        $send = fn ($text) => $this->from('/system-announcements')->followingRedirects()->post($form[1], [$form[2] => $text])->assertOk();
+
+        $long = str_repeat('x', 256);
+        foreach ([' ' => 'The message field is required.', $long => 'must not be greater than 255 characters.'] as $text => $error) {
+            $this->assertSame(1, substr_count($send($text)->getContent(), $error));
+        }
+        $send($long)->assertSee(">{$long}</textarea>", false)->assertDontSee('System announcement sent!');
+        $this->assertSame([0, 0, 0, 0], $received());
+
+        $this->travelTo(now()->startOfSecond()); // the same second: the id decides
+        $send('First')->assertSee('System announcement sent!')->assertSee('Sent announcements (1)');
+        $this->assertSame([1, 1, 1, 0], $received());
+        Notification::create(['user_id' => $admin->id, 'type' => 'system', 'data' => ['message' => 'An array'], 'is_read' => false]);
+        Notification::create(['user_id' => $admin->id, 'type' => 'system', 'data' => [], 'is_read' => false]);
+        $this->get('/system-announcements')->assertSee('Sent announcements (3)')
+            ->assertSeeInOrder(['>No message</td>', '>An array</td>', '>First</td>'], false);
+    }
+
+    public function test_user_listings_are_in_the_right_section_without_the_account_of_the_seller(): void
+    {
+        MarketItem::query()->delete();
+        AuctionItem::query()->delete();
+        $seller = $this->user(987654);
+        $seller->update(['is_muted' => 1, 'mute_reason' => 'private reason']);
+        $market = fn ($name, $values = []) => $this->marketItem($seller, 1500)->update(['name' => $name] + $values);
+        $locked = ['trade_locked_until' => now()->addDay()];
+        $market('Free');
+        $market('Unlocked', ['trade_locked_until' => now()->subDay(), 'bot_status' => 'trading']);
+        $market('Bought', ['is_sold' => 1]);
+        $market('Waiting', $locked);
+        $market('Gone', ['bot_status' => 'delivered']);
+        $this->auction($seller, ['name' => 'Running', 'starting_bid' => 20, 'current_bid' => 30, 'appid' => 570]);
+        $this->auction($seller, ['name' => 'Running locked'] + $locked);
+        $this->auction($seller, ['name' => 'Ended', 'listing_status' => 0]);
+        $this->auction($seller, ['name' => 'Won', 'listing_status' => 0, 'is_sold' => 1]);
+
+        $html = $this->actingAs($this->admin())->get('/admin/gamestuff-inventory')->assertOk()
+            ->assertDontSee($seller->email)->assertDontSee('private reason')->assertDontSee('987654')->getContent();
+        $found = $details = [];
+        foreach (array_slice(explode('<section id="', $html), 1) as $section) {
+            $id = strtok($section, '"');
+            preg_match_all('~<h3 class="item-name">(.*?)</h3>\s*<p>Status: (\w+)</p>.*?data-name="(.*?)" data-details="(.*?)"~s', $section, $cards, PREG_SET_ORDER);
+            $found[$id] = array_column($cards, 2, 1);
+            $this->assertStringContainsString("<span id=\"{$id}-count\">" . count($cards) . '</span>', $html);
+            foreach ($cards as [, $name, $status, $title, $json]) {
+                $details[$name] = json_decode(html_entity_decode($json), true);
+                $this->assertSame([$name, $status], [$title, $details[$name]['Status']]);
+            }
+        }
+        $this->assertSame([
+            'marketTradable' => ['Free' => 'Available', 'Unlocked' => 'Available', 'Bought' => 'Sold'],
+            'marketLocked' => ['Waiting' => 'Locked'],
+            'auctionListed' => ['Running' => 'Active', 'Running locked' => 'Inactive'],
+            'auctionNotListed' => ['Ended' => 'Inactive', 'Won' => 'Sold'],
+        ], $found);
+
+        $item = MarketItem::firstWhere('name', 'Unlocked');
+        $date = $item->created_at->format('M j, Y g:i A');
+        $this->assertSame(['ID' => $item->id, 'Steam asset ID' => '1', 'Class ID' => '2', 'Instance ID' => '3', 'Bot status' => 'Trading', 'Status' => 'Available',
+            'Price' => '1,500 GSCoins', 'Listed by' => "{$seller->username} #{$seller->id}", 'Created' => $date, 'Updated' => $date], $details['Unlocked']);
+        $this->assertSame('20 GSCoins', $details['Running']['Starting bid']);
+        $this->assertArrayNotHasKey('Price', $details['Running']);
+    }
+
+    public function test_the_bot_inventory_shows_what_steam_returned_and_names_what_failed(): void
+    {
+        $asset = fn ($id) => ['assetid' => "asset{$id}", 'classid' => "class{$id}", 'instanceid' => "instance{$id}"];
+        $items = fn ($ids, $more = []) => Http::response(['success' => 1, 'assets' => array_map($asset, $ids), 'descriptions' => array_map(
+            fn ($id) => $asset($id) + ['tradable' => (int) ($id !== 3), 'market_name' => "Item {$id}", 'icon_url' => 'x', 'type' => 'Covert'], $ids)] + $more);
+        [$market, $auction] = ['steamcommunity.com/inventory/76561199049590322', 'steamcommunity.com/inventory/76561198436212213'];
+        Http::fake([
+            "{$market}/730/2?l=english&count=1000" => $items([1, 3], ['more_items' => 1, 'last_assetid' => '55']),
+            "{$market}/730/2?l=english&count=1000&start_assetid=55" => $items([2], ['more_items' => 1, 'last_assetid' => '77']),
+            "{$market}/730/2?l=english&count=1000&start_assetid=77" => $items([], ['more_items' => 1, 'last_assetid' => '55']), // an earlier page again: stop
+            "{$market}/570/*" => $items([]),
+            "{$auction}/730/2?l=english&count=1000" => $items([4], ['more_items' => 1, 'last_assetid' => '66']),
+            "{$auction}/730/2?l=english&count=1000&start_assetid=66" => fn () => throw new \Exception('secret 10.0.0.1'),
+            "{$auction}/570/*" => Http::response('Too many requests', 429),
+        ]);
+        Log::shouldReceive('error')->once()->withArgs(fn ($message) => $message === 'secret 10.0.0.1');
+
+        $page = $this->actingAs($this->admin())->get('/bot-inventory')->assertOk()->assertDontSee('secret')->assertDontSee('Item 3')
+            ->assertSee('Market bot (<span id="market-count">2</span>)', false)->assertSee('Auction bot (<span id="auction-count">1</span>)', false)
+            ->assertSee('<p>Auction bot: we could not load all Counter-Strike 2 items from Steam.</p>', false)
+            ->assertSee('<p>Auction bot: we could not load the Dota 2 items from Steam.</p>', false)
+            ->assertSee('<p>Market bot: we could not load all Counter-Strike 2 items from Steam.</p>', false)->assertDontSee('Market bot: we could not load the');
+        $page->assertSeeInOrder(['<section id="market"', 'Counter-Strike 2 (2)', 'Item 1', 'Asset ID: asset1<', 'Class ID: class1<', 'Instance ID: instance1<', 'App ID: 730<',
+            'Item 2', 'Dota 2 (0)', 'No Dota 2 items', '<section id="auction"', 'Counter-Strike 2 (1)', 'Item 4', 'Dota 2 (0)', 'could not be loaded'], false);
+        $this->assertSame(1, substr_count($page->getContent(), 'No Dota 2 items'));
     }
 }
