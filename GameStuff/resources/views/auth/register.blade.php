@@ -59,52 +59,11 @@
 
     <x-modal id="termsModal" title="Terms of Service">
         <div class="terms stack" id="termsText" tabindex="0" role="region" aria-labelledby="termsModalTitle">
-            <h3>1. Acceptance of Terms</h3>
-            <p>By creating an account on GameStuff, you agree to comply with and be legally bound by these Terms of Service.</p>
-
-            <h3>2. User Conduct</h3>
-            <p>You are responsible for any content you upload, trade, or share on our platform. We expect all users to maintain a respectful and lawful environment.</p>
-            <ul>
-                <li>Do not post offensive, harassing, or discriminatory content</li>
-                <li>Do not engage in fraudulent activities or scams</li>
-                <li>Respect intellectual property and copyright laws</li>
-                <li>Do not attempt to manipulate the marketplace</li>
-            </ul>
-
-            <h3>3. Account Security</h3>
-            <p>You are responsible for maintaining the confidentiality of your login credentials and for all activities that occur under your account.</p>
-
-            <h3>4. Virtual Items & Trading</h3>
-            <p>GameStuff facilitates the trading of virtual items. We are not responsible for:</p>
-            <ul>
-                <li>Changes to game mechanics that affect item values</li>
-                <li>Item duplication or removal by game developers</li>
-                <li>Market fluctuations in item prices</li>
-            </ul>
-
-            <h3>5. GSCoins & Transactions</h3>
-            <p>GSCoins are our platform's virtual currency. All transactions are final, and refunds are only issued in exceptional circumstances.</p>
-
-            <h3>6. Privacy & Data</h3>
-            <p>We collect and process data as outlined in our Privacy Policy. We never share your personal information with third parties without your consent.</p>
-
-            <h3>7. Steam Integration</h3>
-            <p>By linking your Steam account, you authorize us to access your public Steam inventory and profile information for trading purposes.</p>
-
-            <h3>8. Modifications</h3>
-            <p>We may update these terms periodically. Continued use of GameStuff after changes constitutes acceptance of the new terms.</p>
-
-            <h3>9. Termination</h3>
-            <p>Accounts violating these terms may be suspended or permanently removed at our discretion.</p>
-
-            <h3>10. Limitation of Liability</h3>
-            <p>GameStuff is provided "as is" without warranties. We are not liable for indirect damages resulting from platform use.</p>
-
-            <h3>11. Contact Information</h3>
-            <p>For questions about these terms, contact us at support@gamestuff.app</p>
+            <x-terms level="3" />
 
             <p class="muted">Please read through all terms and scroll to the bottom to continue</p>
         </div>
+        <p><a href="{{ route('terms') }}" target="_blank">Open the terms in a new tab</a></p>
         <div class="modal-buttons">
             <button type="submit" form="registerForm" class="modal-btn primary hidden" id="agreeButton" data-busy="Creating account..." autocomplete="off">I agree, create account</button>
             <button type="button" class="modal-btn secondary" onclick="this.closest('dialog').close()">Cancel</button>

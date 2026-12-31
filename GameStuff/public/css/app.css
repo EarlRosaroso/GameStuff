@@ -174,16 +174,38 @@ button:disabled {
 }
 
 .page {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
 }
 
 .main {
+    flex: 1 0 auto; /* the footer lies at the bottom of a short page */
+    width: 100%;
     max-width: 1380px;
     padding: 22px var(--page-padding) 48px;
 }
 
 .app-guest .main {
     margin: 0 auto;
+}
+
+.footer {
+    padding: 8px var(--page-padding);
+    border-top: 1px solid var(--surface);
+}
+
+.footer nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 24px;
+}
+
+.footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
 }
 
 .brand {
@@ -2232,8 +2254,19 @@ form.history-filter {
     overflow-y: auto;
 }
 
-.terms ul {
+.terms ul,
+.prose ul {
     margin: 0;
+}
+
+/* Terms, privacy, contact and help */
+.prose {
+    max-width: 75ch;
+    overflow-wrap: anywhere;
+}
+
+.prose h2 {
+    margin-top: 16px;
 }
 
 /* Profile */
@@ -2442,15 +2475,20 @@ a.panel:hover {
 }
 
 .page:has(.chat) {
-    display: flex;
-    flex-direction: column;
+    position: relative;
 }
 
 .main:has(.chat) {
     flex: 1;
-    width: 100%;
     min-height: 0;
     padding-bottom: 20px;
+}
+
+/* Below the window, so it takes no room from the messages */
+.page:has(.chat) .footer {
+    position: absolute;
+    top: 100%;
+    width: 100%;
 }
 
 .chat {

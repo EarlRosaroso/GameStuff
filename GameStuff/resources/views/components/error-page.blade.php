@@ -24,6 +24,7 @@
                 <a class="btn primary" href="{{ url('/') }}">Go to the home page</a>
             </div>
         </main>
+        <x-footer />
     </div>
 </div>
 </body>

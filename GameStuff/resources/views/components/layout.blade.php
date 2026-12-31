@@ -188,6 +188,7 @@
         <main class="main">
             {{ $slot }}
         </main>
+        <x-footer />
     </div>
 </div>
 </body>
