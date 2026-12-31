@@ -47,6 +47,17 @@ class AdminPagesTest extends CoinTestCase
         }
     }
 
+    public function test_members_and_admins_get_a_menu_button_and_guests_do_not(): void
+    {
+        $this->get('/login')->assertOk()->assertDontSee('id="menuBtn"', false);
+
+        foreach ([[$this->user(), '/user/dashboard'], [$this->admin(), '/admin']] as [$user, $url]) {
+            $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/id="menuBtn"[^>]*aria-expanded="false"[^>]*aria-controls="sideMenu"/', $html);
+            $this->assertStringContainsString('id="sideMenu"', $html);
+        }
+    }
+
     public function test_the_dashboard_shows_pending_cash_outs_and_the_last_7_days(): void
     {
         $this->travelTo(now()->addYear()); // no other rows are this new
