@@ -472,6 +472,38 @@
         }
     });
 
+    // Phone menu
+    const menuBtn = document.getElementById('menuBtn');
+
+    if (menuBtn) {
+        const menuNav = menuBtn.closest('nav');
+        const setMenu = (open) => {
+            // Closing hides the focused link, so the button takes over its focus
+            if (!open && document.activeElement.closest('#sideMenu') && menuOpen()) menuBtn.focus({ preventScroll: true });
+            menuBtn.setAttribute('aria-expanded', open);
+        };
+        const menuOpen = () => menuBtn.getAttribute('aria-expanded') === 'true';
+
+        menuBtn.addEventListener('click', () => setMenu(!menuOpen()));
+
+        // Capture: the dropdown buttons stop their clicks from bubbling
+        document.addEventListener('click', (e) => {
+            if (!menuNav.contains(e.target) || e.target.closest('a')) setMenu(false);
+        }, true);
+
+        // Tab past the last entry: the rest of the page lies under the menu
+        menuNav.addEventListener('focusout', (e) => {
+            if (e.relatedTarget && !menuNav.contains(e.relatedTarget)) setMenu(false);
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && menuOpen()) {
+                setMenu(false);
+                menuBtn.focus();
+            }
+        });
+    }
+
     // Profile dropdown functionality
     const profileDropdownBtn = document.getElementById('profileDropdownBtn');
     const profileDropdown = document.getElementById('profileDropdown');

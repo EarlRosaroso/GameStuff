@@ -45,30 +45,35 @@
     @auth
         <nav class="side-nav" aria-label="Main menu">
             <x-brand :href="route($user->is_admin ? 'admin.dashboard' : 'user.dashboard')" />
-            @foreach ($menu as $group => $entries)
-                <div class="menu-group" role="group" aria-label="{{ $group }}">
-                    <p class="menu-label">{{ $group }}</p>
-                    @foreach ($entries as $entry)
-                        @php
-                            [$label, $route, $icon] = $entry;
-                            $hash = $entry[3] ?? '';
-                        @endphp
-                        <a href="{{ route($route) . $hash }}" class="menu-item"
-                            @if (request()->routeIs($route) && in_array($hash, ['', '#listed']) || $route === 'admin.dashboard' && request()->is('admin')) aria-current="page" @endif>
-                            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
-                            {{ $label }}
-                        </a>
-                    @endforeach
-                </div>
-            @endforeach
-            @unless ($user->is_admin)
-                <a href="{{ route('steam.inventory') }}" class="btn primary"
-                    @if (request()->routeIs('steam.inventory')) aria-current="page" @endif
-                    @if (!$user->steam_id) onclick="showSteamLoginModal(); return false" @endif>
-                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                    List an item
-                </a>
-            @endunless
+            <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="sideMenu">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
+            <div class="side-menu" id="sideMenu">
+                @foreach ($menu as $group => $entries)
+                    <div class="menu-group" role="group" aria-label="{{ $group }}">
+                        <p class="menu-label">{{ $group }}</p>
+                        @foreach ($entries as $entry)
+                            @php
+                                [$label, $route, $icon] = $entry;
+                                $hash = $entry[3] ?? '';
+                            @endphp
+                            <a href="{{ route($route) . $hash }}" class="menu-item"
+                                @if (request()->routeIs($route) && in_array($hash, ['', '#listed']) || $route === 'admin.dashboard' && request()->is('admin')) aria-current="page" @endif>
+                                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
+                                {{ $label }}
+                            </a>
+                        @endforeach
+                    </div>
+                @endforeach
+                @unless ($user->is_admin)
+                    <a href="{{ route('steam.inventory') }}" class="btn primary"
+                        @if (request()->routeIs('steam.inventory')) aria-current="page" @endif
+                        @if (!$user->steam_id) onclick="showSteamLoginModal(); return false" @endif>
+                        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                        List an item
+                    </a>
+                @endunless
+            </div>
         </nav>
     @endauth
 

@@ -265,6 +265,15 @@ button:disabled {
     margin-top: auto;
 }
 
+/* Phones only: on wide screens the menu is part of the column */
+.side-nav .menu-btn {
+    display: none;
+}
+
+.side-menu {
+    display: contents;
+}
+
 .menu-label {
     padding: 8px 10px 2px;
     color: var(--muted);
@@ -2797,13 +2806,13 @@ a.panel:hover {
     }
 
     .side-nav {
-        position: static;
+        position: relative;
+        z-index: 20; /* the open menu lies over the top bar */
         flex-direction: row;
         align-items: center;
-        gap: 4px;
         height: auto;
         padding: 8px 12px;
-        overflow-x: auto;
+        overflow: visible;
         border-right: 0;
         border-bottom: 1px solid var(--surface);
     }
@@ -2812,27 +2821,35 @@ a.panel:hover {
         padding: 0 10px;
     }
 
-    .menu-group {
+    .side-nav .menu-btn {
+        display: grid;
+        margin-left: auto;
+    }
+
+    .side-menu {
+        position: absolute;
+        top: calc(100% + 1px);
+        right: 0;
+        left: 0;
+        display: none;
+        flex-direction: column;
+        max-height: calc(100dvh - 61px); /* 61px: the row above */
+        padding: 8px 14px;
+        overflow-y: auto;
+        border-bottom: 1px solid var(--surface);
+        background: var(--nav-bg);
+    }
+
+    .menu-btn[aria-expanded='true'] + .side-menu {
         display: flex;
-        flex: none;
     }
 
     .menu-item {
         min-height: 44px;
     }
 
-    /* After the first group, not at the far end of the row */
     .side-nav .btn {
-        order: 1;
-        margin: 0;
-    }
-
-    .menu-group ~ .menu-group {
-        order: 2;
-    }
-
-    .menu-label {
-        display: none;
+        margin: 10px 0 4px;
     }
 
     .topbar {
