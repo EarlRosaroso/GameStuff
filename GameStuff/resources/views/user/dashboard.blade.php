@@ -5,7 +5,7 @@
     @endif
 
     @php
-        $endingSoon = $AuctionItems->filter(fn ($item) => $item->end_time?->isFuture())->sortBy('end_time')->take(3);
+        $endingSoon = $AuctionItems->sortBy('end_time')->take(3);
     @endphp
     @if ($endingSoon->isNotEmpty())
         <section class="ending-soon" aria-label="Auctions ending soon">

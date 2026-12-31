@@ -244,14 +244,16 @@ class AuctionCoinsTest extends CoinTestCase
         $expired->update(['end_time' => now()->subMinute()]);
 
         $this->artisan('app:close-expired-auctions')->assertSuccessful();
+        $this->artisan('app:close-expired-auctions')->assertSuccessful(); // the next minute
 
         $this->assertEquals(0, $expired->fresh()->listing_status);
         $this->assertSame(1, AuctionTransaction::where('auction_item_id', $expired->id)->count());
+        $this->assertSame(1, $this->notificationCount($expired, 'auction_won'));
         $this->assertEquals(1, $running->fresh()->listing_status);
 
         $scheduled = collect(app(Schedule::class)->events())
             ->filter(fn ($event) => str_ends_with($event->command, ' app:close-expired-auctions'));
-        $this->assertCount(1, $scheduled);
+        $this->assertSame(['* * * * *'], $scheduled->pluck('expression')->values()->all());
     }
 
     private function runScheduledUnlock(): void

@@ -74,6 +74,17 @@ class MarketLayoutTest extends CoinTestCase
             ->assertSee('href="' . $url . '" class="btn">Place a bid</a>', false);
     }
 
+    public function test_the_market_and_guest_home_do_not_list_ended_auctions(): void
+    {
+        foreach (['Running' => now()->addMinute(), 'Ended' => now()->subMinute()] as $name => $end) {
+            $this->auction($this->user(), ['name' => "$name auction", 'end_time' => $end, 'trade_locked_until' => now()->subDay()]);
+        }
+
+        foreach ([$this->get('/'), $this->actingAs($this->user())->get('/user/dashboard')] as $page) {
+            $page->assertOk()->assertSee('Running auction')->assertDontSee('Ended auction');
+        }
+    }
+
     public function test_the_guest_home_opens_with_the_two_auctions_ending_soonest(): void
     {
         $this->get('/')->assertOk()->assertSee('class="feature welcome"', false)->assertDontSee('class="ending-item"', false);
