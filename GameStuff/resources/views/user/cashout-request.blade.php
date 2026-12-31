@@ -28,7 +28,7 @@
                 Ready to cash out
                 <x-coin :amount="auth()->user()->gs_coins ?? 0" class="price big" />
             </div>
-            <p>1 GSCoin is 1 peso, sent to your GCash account.</p>
+            <p>1 GSCoin is 1 peso, sent to your GCash account. A cash-out usually takes up to 48 hours.</p>
         </section>
 
         <form class="panel" action="{{ route('cashout.store') }}" method="POST" onsubmit="this.querySelector('[type=submit]').disabled = true">

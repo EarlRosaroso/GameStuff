@@ -11,7 +11,7 @@
 
         <h2>Cash-outs</h2>
         <p>You can cash out PHP 100, 200, 500 or 1,000 to a GCash number. You can have one pending request at a time.</p>
-        <p>The coins stay on hold until an admin approves or rejects the request. If it is rejected, they go back to your balance.</p>
+        <p>The coins stay on hold until an admin approves or rejects the request, which usually takes up to 48 hours. If it is rejected, they go back to your balance and you see the reason in your cash-out history.</p>
 
         <h2>Steam trade offers</h2>
         <p>You can trade Counter-Strike 2 and Dota 2 items. To list, buy or bid, first link your Steam account.</p>

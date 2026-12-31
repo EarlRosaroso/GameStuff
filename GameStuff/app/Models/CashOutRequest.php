@@ -16,6 +16,8 @@ class CashOutRequest extends Model
         'amount',
         'gcash_number',
         'status',
+        'reject_reason',
+        'gcash_reference',
     ];
 
     /**
@@ -24,5 +26,17 @@ class CashOutRequest extends Model
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * What the admin wrote with the decision, if anything.
+     */
+    public function decisionNote(): ?string
+    {
+        return match (true) {
+            $this->reject_reason !== null => "Reason: {$this->reject_reason}",
+            $this->gcash_reference !== null => "GCash reference: {$this->gcash_reference}",
+            default => null,
+        };
     }
 }

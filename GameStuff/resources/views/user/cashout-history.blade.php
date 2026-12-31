@@ -49,7 +49,14 @@
                     <tr data-status="{{ $cashout->status }}">
                         <td data-label="GCash number">{{ $cashout->gcash_number }}</td>
                         <td data-label="Amount">PHP {{ number_format($cashout->amount, 2) }}</td>
-                        <td data-label="Status">{{ ucfirst($cashout->status) }}</td>
+                        <td data-label="Status">
+                            <div>
+                                {{ ucfirst($cashout->status) }}
+                                @if ($cashout->decisionNote())
+                                    <p class="muted">{{ $cashout->decisionNote() }}</p>
+                                @endif
+                            </div>
+                        </td>
                         <td data-label="Date">{{ $cashout->created_at?->format('M j, Y g:i A') ?? 'Unknown' }}</td>
                     </tr>
                 @endforeach
