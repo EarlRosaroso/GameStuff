@@ -698,6 +698,28 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertTrue(Hash::check('password', $other->fresh()->password));
     }
 
+    public function test_the_first_page_after_signing_up_or_in_shows_the_message(): void
+    {
+        $notice = fn (string $message) => "<p class=\"notice\" role=\"status\">$message</p>";
+
+        $this->post('/register', ['username' => 'newbie', 'email' => 'newbie@example.com', 'password' => 'password1', 'password_confirmation' => 'password1']);
+        $this->post('/register/verify', ['code' => $this->code()]);
+        $this->get('/user/dashboard')->assertOk()->assertSee($notice('Account created and verified!'), false);
+        $this->get('/user/dashboard')->assertDontSee('Account created'); // only once
+
+        $admin = tap($this->admin())->update(['two_factor_enabled' => true, 'two_factor_email' => 'admin2@example.com']);
+        foreach ([['/user/dashboard', $this->user2fa()], ['/admin/dashboard', $admin]] as [$url, $user]) {
+            foreach ([[], ['remember_device' => '1']] as $remember) {
+                $this->newSession();
+                $this->login($user);
+                $this->post('/2fa/verify', ['code' => $this->code($user->two_factor_email)] + $remember)->assertRedirect($url);
+                $this->get($url)->assertOk()
+                    ->assertSee($notice('Login successful!' . ($remember ? ' This device will be remembered for 30 days.' : '')), false);
+            }
+            $this->withSession(['error' => 'Something <b>failed'])->get($url)->assertSee('<p>Something &lt;b&gt;failed</p>', false);
+        }
+    }
+
     public function test_registration_limits_guesses_and_resends(): void
     {
         $form = fn ($name) => ['username' => $name, 'email' => "{$name}@example.com", 'password' => 'password1', 'password_confirmation' => 'password1'];
@@ -1139,7 +1161,7 @@ class LoginSecurityTest extends CoinTestCase
 
     private function assertSteamFailed(TestResponse $page, string $cause, ?User $visitor): void
     {
-        $page->assertOk()->assertSee('<p class="notice error" role="alert">Steam login failed.</p>', false);
+        $page->assertOk()->assertSeeInOrder(['class="notice error" role="alert">', 'Steam login failed.</p>'], false);
         $this->assertCount(1, $this->logs);
         $this->assertStringContainsString($cause, $this->logs[0]);
         $visitor ? $this->assertSame($visitor->steam_id, $visitor->fresh()->steam_id) : $this->assertGuest();

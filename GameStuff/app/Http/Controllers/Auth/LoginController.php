@@ -223,7 +223,7 @@ public function verifyTwoFactor(Request $request)
 
     // Redirect based on user type
     return redirect()->route($user->is_admin ? 'admin.dashboard' : 'user.dashboard')
-        ->with('status', 'Login successful!' . ($request->has('remember_device') ? ' This device will be remembered for 30 days.' : ''));
+        ->with('success', 'Login successful!' . ($request->has('remember_device') ? ' This device will be remembered for 30 days.' : ''));
 }
 
     /**
