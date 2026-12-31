@@ -310,15 +310,16 @@ if query_for_search and semantic_candidates:
 
 
 # --- 6. Combine and Output ---
+# Market and auction items come from two tables, so an id alone can belong to one of each
 combined = {}
 for item, score in fuzzy_scored:
-    combined[item['id']] = (item, score)
+    combined[(item['type'], item['id'])] = (item, score)
 
 for item, score in semantic_results:
-    item_id = item['id']
+    key = (item['type'], item['id'])
     # The higher score always wins (Fuzzy vs. Semantic)
-    if item_id not in combined or combined[item['id']][1] < score:
-        combined[item['id']] = (item, score)
+    if key not in combined or combined[key][1] < score:
+        combined[key] = (item, score)
 
 # FINAL SORTING: Prioritize by 1) Score (x[1]) and then 2) Cost (x[0]['cost'])
 # This ensures that for items with the same high relevance, the more expensive one shows first.
