@@ -18,12 +18,7 @@
                 @endphp
                 <li @class(['news-item', 'unread' => $conversation->unread > 0])>
                     <a class="seller" href="{{ route('user.message', $other) }}">
-                        <span class="icon-btn avatar" aria-hidden="true">
-                            {{ Str::upper(Str::substr($other->username, 0, 1)) }}
-                            @if ($other->profile?->profile_picture)
-                                <img src="{{ asset('storage/' . $other->profile->profile_picture) }}" alt="" onerror="this.remove()">
-                            @endif
-                        </span>
+                        <x-avatar :user="$other" class="icon-btn" />
                         <div>
                             <strong>{{ $other->username }}</strong>
                             @if ($conversation->unread > 0)

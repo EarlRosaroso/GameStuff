@@ -1,12 +1,7 @@
 <x-layout title="Report user - GameStuff">
     <x-report-form title="Report user" :reported-user="$reportedUser" :types="\App\Models\Report::USER_TYPES">
         <div class="seller">
-            <span class="icon-btn avatar" aria-hidden="true">
-                {{ Str::upper(Str::substr($reportedUser->username, 0, 1)) }}
-                @if ($reportedUser->profile?->profile_picture)
-                    <img src="{{ asset('storage/' . $reportedUser->profile->profile_picture) }}" alt="" onerror="this.remove()">
-                @endif
-            </span>
+            <x-avatar :user="$reportedUser" class="icon-btn" />
             <p>You are about to report <strong>{{ Str::limit($reportedUser->username, 60) }}</strong> for breaking our community rules.</p>
         </div>
         <p>Give correct information and evidence. False reports may be penalised.</p>

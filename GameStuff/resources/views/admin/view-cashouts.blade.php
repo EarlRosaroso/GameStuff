@@ -57,23 +57,25 @@
                         <td data-label="Date">{{ $cashout->created_at?->format('M j, Y g:i A') ?? 'Unknown' }}</td>
                         <td data-label="Actions">
                             @if ($cashout->status === 'pending')
-                                <div class="button-row">
+                                <div class="stack">
                                     {{-- The name comes last, so that it cannot pass for the amount or the number --}}
                                     @foreach ([
                                         'completed' => ['Approve', 'Approving...', "Approve cash-out #{$cashout->id} of {$amount} to GCash number {$cashout->gcash_number}, for {$user}?"],
                                         'rejected' => ['Reject', 'Rejecting...', "Reject cash-out #{$cashout->id} of {$amount} and return the coins to {$user}?"],
                                     ] as $status => [$label, $busy, $question])
-                                        <form action="{{ route('admin.cashout.update', $cashout->id) }}" method="POST" class="button-row" data-confirm="{{ $question }}">
+                                        <form action="{{ route('admin.cashout.update', $cashout->id) }}" method="POST" class="stack" data-confirm="{{ $question }}">
                                             @csrf
                                             @method('PUT')
                                             <input type="hidden" name="status" value="{{ $status }}">
-                                            @if ($status === 'completed')
-                                                <label class="filter-label" for="reference{{ $cashout->id }}">GCash reference (optional)</label>
-                                                <input type="text" class="filter-input" id="reference{{ $cashout->id }}" name="gcash_reference" maxlength="50" autocomplete="off">
-                                            @else
-                                                <label class="filter-label" for="reason{{ $cashout->id }}">Reason</label>
-                                                <input type="text" class="filter-input" id="reason{{ $cashout->id }}" name="reject_reason" maxlength="500" autocomplete="off" required>
-                                            @endif
+                                            <div>
+                                                @if ($status === 'completed')
+                                                    <label class="filter-label" for="reference{{ $cashout->id }}">GCash reference (optional)</label>
+                                                    <input type="text" class="filter-input" id="reference{{ $cashout->id }}" name="gcash_reference" maxlength="50" autocomplete="off">
+                                                @else
+                                                    <label class="filter-label" for="reason{{ $cashout->id }}">Reason</label>
+                                                    <input type="text" class="filter-input" id="reason{{ $cashout->id }}" name="reject_reason" maxlength="500" autocomplete="off" required>
+                                                @endif
+                                            </div>
                                             <button type="submit" class="btn" data-busy="{{ $busy }}">{{ $label }}</button>
                                         </form>
                                     @endforeach

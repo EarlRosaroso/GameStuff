@@ -27,15 +27,6 @@ class MessageController extends Controller
         return view('user.messages', compact('conversations', 'messages'));
     }
 
-    public function show(User $user)
-    {
-        return view('user.message', [
-            'otherUserId' => $user->id,
-            'user' => $user,
-            'userId' => auth()->id()
-        ]);
-    }
-
     public function showChat(User $user)
     {
         $authUser = auth()->user();

@@ -10,13 +10,14 @@
         'instanceid' => $item->instanceid,
         'assetid' => $item->steam_asset_id,
     ]);
+
+    $hasBid = $isAuction && $item->highest_bidder_id; // current_bid starts out as the starting bid
+    $bidLabel = $hasBid ? 'Current bid' : 'Starting bid';
+    $amount = $isAuction ? ($hasBid ? $item->current_bid : $item->starting_bid) : $item->price;
 @endphp
 
 @if ($endingSoon)
     @php
-        $hasBid = (bool) $item->highest_bidder_id; // current_bid starts out as the starting bid
-        $bidLabel = $hasBid ? 'Current bid' : 'Starting bid';
-        $bid = number_format($hasBid ? $item->current_bid : $item->starting_bid);
         $game = [570 => 'Dota 2', 730 => 'Counter-Strike 2'][$item->appid] ?? 'Unknown game';
     @endphp
     @if ($large)
@@ -28,7 +29,7 @@
             <div class="feature-bid">
                 <div>
                     {{ $bidLabel }}
-                    <strong class="price"><x-coin />{{ $bid }} <span class="visually-hidden">GSCoins</span></strong>
+                    <strong class="price"><x-coin />{{ number_format($amount) }} <span class="visually-hidden">GSCoins</span></strong>
                 </div>
                 <div>
                     Ends in
@@ -43,7 +44,7 @@
             <strong class="ending-name">{{ $item->name }}</strong>
             <span>
                 {{ $bidLabel }}
-                <strong class="price"><x-coin />{{ $bid }} <span class="visually-hidden">GSCoins</span></strong>
+                <strong class="price"><x-coin />{{ number_format($amount) }} <span class="visually-hidden">GSCoins</span></strong>
             </span>
             <x-steam-image :item="$item" />
         </x-rarity-tile>
@@ -52,7 +53,7 @@
 <div class="item-card"
     data-appid="{{ $item->appid }}"
     data-type="{{ $isAuction ? 'auction' : 'market' }}"
-    data-price="{{ $isAuction ? $item->starting_bid : $item->price }}"
+    data-price="{{ $amount }}"
     data-name="{{ strtolower($item->name) }}"
     data-created="{{ $item->created_at->timestamp }}">
     <a href="{{ $url }}" class="item-link" @if ($needsLogin) onclick="showGuestLoginModal(); return false" @endif>
@@ -78,15 +79,15 @@
     <div class="item-footer">
         <p>
             @if ($isAuction)
-                Starting bid
+                {{ $bidLabel }}
             @endif
-            <strong class="price"><x-coin />{{ number_format($isAuction ? $item->starting_bid : $item->price) }} <span class="visually-hidden">GSCoins</span></strong>
+            <strong class="price"><x-coin />{{ number_format($amount) }} <span class="visually-hidden">GSCoins</span></strong>
         </p>
         <a class="item-seller" href="{{ auth()->guest() ? route('login') : route('profile.public', $item->user->username) }}"
             @guest onclick="showGuestLoginModal(); return false" @endguest>
-            <span class="avatar" aria-hidden="true">{{ Str::upper(Str::substr($item->user->username, 0, 1)) }}</span>
+            <x-avatar :user="$item->user" />
             <span class="visually-hidden">Listed by:</span>
-            {{ $item->user->username }}
+            <span class="item-seller-name">{{ $item->user->username }}</span>
         </a>
     </div>
 </div>

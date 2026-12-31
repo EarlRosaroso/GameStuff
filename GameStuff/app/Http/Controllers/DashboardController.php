@@ -16,7 +16,7 @@ class DashboardController extends Controller
         $now = Carbon::now(); 
 
         // Listed Steam items
-        $ListedItems = MarketItem::with('user')
+        $ListedItems = MarketItem::with('user.profile')
             ->notTakenDown()
             ->whereIn('bot_status', ['holding', 'trading'])
             ->where('trade_locked_until', '<', $now)
@@ -24,7 +24,7 @@ class DashboardController extends Controller
             ->get();
 
         // Listed Auction items
-        $AuctionItems = AuctionItem::with('user')
+        $AuctionItems = AuctionItem::with('user.profile')
             ->notTakenDown()
             ->where('bot_status', 'holding')
             ->where('listing_status', 1)

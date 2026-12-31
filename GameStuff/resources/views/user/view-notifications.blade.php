@@ -28,10 +28,7 @@
     </x-slot:head>
 
     <div class="listing-header">
-        <div>
-            <h1>Notifications</h1>
-            <p class="muted">{{ $isAdmin ? 'New user reports and cash-out requests' : 'Stay updated with your GameStuff activities' }}</p>
-        </div>
+        <h1>Notifications</h1>
         <button type="button" class="btn" id="markAllBtn">Mark all as read</button>
     </div>
 

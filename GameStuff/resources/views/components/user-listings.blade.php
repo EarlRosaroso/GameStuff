@@ -55,11 +55,9 @@
                         <span class="price"><x-coin /><strong class="listing-price">{{ number_format($item->$field ?? 0) }}</strong> <span class="visually-hidden">GSCoins</span></span>
                     </p>
                     <p>Status: {{ $section === 'processing' ? 'Processing' : ucfirst($item->bot_status) }}</p>
-                    @if ($item->trade_locked_until)
-                        <p @class(['locked' => $locked])>
-                            @if ($locked)
-                                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 11h12v9H6v-9Zm3 0V8a3 3 0 0 1 6 0v3"/></svg>
-                            @endif
+                    @if ($locked)
+                        <p class="locked">
+                            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 11h12v9H6v-9Zm3 0V8a3 3 0 0 1 6 0v3"/></svg>
                             Trade lock: {{ $item->trade_locked_until->format('M j, Y H:i') }}
                         </p>
                     @endif

@@ -240,7 +240,7 @@ class CashOutTest extends CoinTestCase
         $url = route('admin.cashout.update', $cashout->id);
         $forms = function () use ($url) {
             $html = $this->actingAs($this->admin())->get('/admin/cashouts')->assertOk()->getContent();
-            preg_match_all('~<form action="' . preg_quote($url) . '" method="POST" class="button-row" data-confirm="([^"]*)">(.*?)</form>~s', $html, $forms);
+            preg_match_all('~<form action="' . preg_quote($url) . '" method="POST" class="stack" data-confirm="([^"]*)">(.*?)</form>~s', $html, $forms);
             $this->assertSame(count($forms[0]), substr_count($html, "\"$url\""));
 
             return $forms;

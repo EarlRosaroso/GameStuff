@@ -213,7 +213,7 @@ class WalletPagesTest extends CoinTestCase
         $this->topUp($this->user(), 100, 'completed');
 
         $page = $this->page('/topup/user/topup-history', $user)
-            ->assertSeeInOrder(['Completed top-ups', '2', 'PHP 1,500.00 paid', 'GSCoins received', '1,500', 'PHP 750.00', '1 pending, 1 failed'])
+            ->assertSeeInOrder(['Completed top-ups', '2', 'PHP&nbsp;1,500.00 paid', 'GSCoins received', '1,500', 'PHP&nbsp;750.00', '1 pending, 1 failed'], false)
             ->assertSee('<td data-label="Status">Failed</td>', false);
         $this->assertSame(4, substr_count($page->getContent(), '<td data-label="ID">'));
     }
