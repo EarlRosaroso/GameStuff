@@ -13,6 +13,9 @@ vendor/
 __pycache__/
 *.log
 
+# Open trade offers saved by the bots
+steam-data/
+
 # User uploads and database exports
 GameStuff/public/storage
 GameStuff/storage/app/public/*

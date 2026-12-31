@@ -8,6 +8,7 @@ const { once, EventEmitter } = require('node:events');
 const { Readable, Writable } = require('node:stream');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 const WebSocket = require('./ChatServer/node_modules/ws');
 const ETradeOfferState = require('./BNSBot/node_modules/steam-tradeoffer-manager/resources/ETradeOfferState');
@@ -132,7 +133,7 @@ before(async () => {
 after(() => {
   sockets.forEach((ws) => ws.terminate());
   servers.forEach(({ server }) => { server.closeAllConnections(); server.close(); });
-  setImmediate(() => process.exit()); // the bots keep timers for offer expiry
+  setImmediate(() => process.exit()); // the bots' timers would delay the exit
 });
 
 test('chat server listens on this computer only and protects every emit route', async () => {
@@ -355,22 +356,159 @@ for (const [file, port, report] of [
     }]]);
   });
 
-  test(`${path.basename(file)} cancels an unanswered offer after 5 minutes and leaves the report to sentOfferChanged`, async (t) => {
-    const later = setTimeout;
-    let expire;
-    t.mock.method(globalThis, 'setTimeout', (done, ms, ...args) => (ms === 5 * 60 * 1000 ? expire = done : later(done, ms, ...args)));
+  // The bot with the real trade manager, on a fake Steam and a fake clock
+  async function tradingBot(t) {
+    const steamID = '76561190000000050';
+    const data = path.join(__dirname, path.dirname(file), 'steam-data');
+    const saved = path.join(data, `polldata_${steamID}.json`);
+    const deleteSaved = () => {
+      for (const made of [saved, path.join(data, 'asset_730_50_50.json')]) fs.rmSync(made, { force: true });
+      if (fs.existsSync(data) && !fs.readdirSync(data).length) fs.rmdirSync(data);
+    };
+    const now = () => Math.floor(Date.now() / 1000);
+    const steamOffers = [];
+    const cancelled = [];
+    const addOffer = (offer) => {
+      const id = String(steamOffers.length + 1);
+      steamOffers.push({ tradeofferid: id, accountid_other: 1, is_our_offer: true, trade_offer_state: ETradeOfferState.Active, time_created: now(), time_updated: now(), ...offer });
+      return id;
+    };
+    const change = (id, state) => Object.assign(steamOffers[id - 1], { trade_offer_state: ETradeOfferState[state], time_updated: now() });
+    let asked = 0;
+    let answered = 0;
+    const answer = async (done, body) => {
+      asked++;
+      await fs.promises.readFile(saved).catch(() => {}); // like the real Steam, slower than the bot reads its own file
+      await sleep(20);
+      answered++;
+      done(null, { statusCode: 200, headers: {} }, body);
+    };
+    const quiet = async () => {
+      let before;
+      do { before = asked; await settle(); } while (asked !== before || answered !== asked);
+    };
+    const steamWeb = {
+      steamID,
+      setCookies() {},
+      getSessionID: () => 'session',
+      httpRequest({ uri, qs }, done) {
+        if (uri.includes('/GetAssetClassInfo/')) return answer(done, { result: { success: true, 50: { classid: '50', instanceid: '50', name: 'AK' } } });
+        if (uri.includes('/GetTradeOffer/')) return answer(done, { response: { offer: steamOffers[qs.tradeofferid - 1] } });
+        const found = steamOffers.filter((offer) => !qs.active_only || offer.trade_offer_state === ETradeOfferState.Active || offer.time_updated >= qs.time_historical_cutoff);
+        answer(done, { response: { trade_offers_sent: structuredClone(found) } });
+      },
+      httpRequestPost(url, { form }, done) {
+        const [, id, action] = url.match(/tradeoffer\/(\w+)\/(\w+)$/);
+        if (action === 'cancel') {
+          cancelled.push(id);
+          change(id, 'Canceled');
+          return answer(done, { tradeofferid: id });
+        }
+        const { me, them } = JSON.parse(form.json_tradeoffer);
+        const items = ({ assets }) => assets.map((asset) => ({ ...asset, classid: '50', instanceid: '50' }));
+        answer(done, { tradeofferid: addOffer({ items_to_give: items(me), items_to_receive: items(them) }) });
+      },
+    };
 
-    for (const type of ['deposit', 'buy', 'return']) {
-      const bot = servers.find((server) => server.port === port).server;
-      const body = { steam_id: '1', asset_id: '11', context_id: '2', appid: 730, type, db_id: 42 };
-      assert.strictEqual((await post(`http://127.0.0.1:${bot.address().port}/send-offer`, body, SECRET)).status, 200);
+    let manager, bot;
+    const RealManager = require(path.join(__dirname, path.dirname(file), 'node_modules/steam-tradeoffer-manager'));
+    const run = {
+      saved, cancelled, addOffer, change,
+      async start() {
+        stubs['steam-tradeoffer-manager'] = class extends RealManager {
+          constructor(options) { Object.assign(options.community, steamWeb); super(options); manager = this; }
+        };
+        delete require.cache[require.resolve(file)];
+        bot = await start(file).finally(() => { stubs['steam-tradeoffer-manager'] = FakeSteam; });
+        manager._steam.emit('webSession', 'session', ['steamLoginSecure=x||token']);
+        await quiet();
+      },
+      async stop() {
+        await quiet();
+        manager.shutdown();
+        bot.server.close();
+      },
+      async pass(ms) { t.mock.timers.tick(ms); await quiet(); },
+      async send(type, db_id) {
+        const body = { steam_id: '76561198000000050', asset_id: String(db_id), context_id: '2', appid: 730, type, db_id };
+        assert.strictEqual((await post(`${bot.url}/send-offer`, body, SECRET)).status, 200);
+        await quiet();
+        return steamOffers.at(-1).tradeofferid;
+      },
+      reports: () => toLaravel.map(([url, , method, body]) => [method, url, JSON.parse(body)]),
+    };
 
-      let cancelled = 0;
-      steamOffer = { ...sentOffer(type, 'Active'), cancel(done) { cancelled++; done(null); } };
-      toLaravel.length = 0;
-      expire();
-      await settle();
-      assert.deepStrictEqual([cancelled, toLaravel], [1, []], type);
-    }
+    deleteSaved();
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1.8e12 });
+    toLaravel.length = 0;
+    answers = Array(20).fill(200);
+    t.after(async () => {
+      answers = [];
+      await run.stop();
+      deleteSaved();
+    });
+    await run.start();
+    return run;
+  }
+  const POLL = 30 * 1000;
+  const delivered = (id) => ['POST', `http://127.0.0.1:8000/api/${report}`, {
+    id, bot_status: 'delivered', listing_status: false, is_sold: true, type: 'buy', status_override: null,
+  }];
+  const failed = (id, type) => ['POST', `http://127.0.0.1:8000/api/${report}`, {
+    id, steam_asset_id: String(id), context_id: '2', appid: 730, status_override: 'cancelled', type,
+  }];
+
+  test(`${path.basename(file)} reports offers answered after a restart once, each to its own listing`, async (t) => {
+    const bot = await tradingBot(t);
+    const bought = await bot.send('buy', 101);
+    const deposited = await bot.send('deposit', 102);
+    await bot.stop();
+    await bot.start();
+    assert.deepStrictEqual(bot.reports(), []);
+
+    bot.change(bought, 'Accepted');
+    bot.change(deposited, 'Declined');
+    for (let poll = 0; poll < 3; poll++) await bot.pass(POLL);
+    assert.deepStrictEqual(bot.reports().sort((a, b) => a[2].id - b[2].id), [delivered(101), failed(102, 'deposit')]);
+  });
+
+  test(`${path.basename(file)} reports an offer answered while it was off once`, async (t) => {
+    const bot = await tradingBot(t);
+    const bought = await bot.send('buy', 101);
+    await bot.stop();
+    bot.change(bought, 'Accepted');
+    await bot.start();
+    for (let poll = 0; poll < 2; poll++) await bot.pass(POLL);
+    assert.deepStrictEqual(bot.reports(), [delivered(101)]);
+  });
+
+  test(`${path.basename(file)} cancels its own unanswered offers after 5 minutes, also after a restart`, async (t) => {
+    const bot = await tradingBot(t);
+    bot.addOffer({ items_to_give: [{ appid: 730, contextid: '2', assetid: '1', classid: '50', instanceid: '50' }] }); // sent by hand
+    const first = await bot.send('buy', 101);
+    await bot.pass(2 * 60 * 1000);
+    await bot.stop();
+    await bot.start();
+    await bot.pass(3 * 60 * 1000 - POLL);
+    assert.deepStrictEqual(bot.cancelled, []);
+    await bot.pass(POLL);
+    assert.deepStrictEqual(bot.cancelled, [first]);
+
+    const second = await bot.send('deposit', 102);
+    await bot.stop();
+    await bot.pass(5 * 60 * 1000);
+    await bot.start();
+    assert.deepStrictEqual(bot.cancelled, [first, second]);
+
+    for (let poll = 0; poll < 2; poll++) await bot.pass(POLL);
+    assert.deepStrictEqual(bot.cancelled, [first, second]);
+    assert.deepStrictEqual(bot.reports(), [failed(101, 'buy'), failed(102, 'deposit')]);
+  });
+
+  test(`${path.basename(file)} saves its offers in its own folder, outside git`, async (t) => {
+    const bot = await tradingBot(t);
+    const id = await bot.send('buy', 101);
+    assert.strictEqual(JSON.parse(fs.readFileSync(bot.saved)).offerData[id].db_id, 101);
+    execFileSync('git', ['check-ignore', bot.saved], { cwd: __dirname }); // throws when git would add it
   });
 }
