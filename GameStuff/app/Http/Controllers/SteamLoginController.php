@@ -57,6 +57,7 @@ class SteamLoginController extends Controller
                         ->with('error', 'This Steam account is already linked to another user.');
                 }
 
+                $user->original_steam_id ??= $user->steam_id;
                 $user->steam_id = $steamId;
                 $user->save();
 
@@ -75,8 +76,8 @@ class SteamLoginController extends Controller
                 return redirect()->route($existingUser->is_admin ? 'admin.dashboard' : 'user.dashboard');
             }
 
-            // The email keeps the Steam ID of the sign-up, also after another Steam account is linked
-            if (User::where('email', $steamId . '@steam')->exists()) {
+            // Holds the first Steam ID of a user who linked another Steam account
+            if (User::where('original_steam_id', $steamId)->exists()) {
                 return redirect()->route('login')
                     ->with('error', 'This Steam account was replaced by another one. Sign in with the Steam account you linked last.');
             }

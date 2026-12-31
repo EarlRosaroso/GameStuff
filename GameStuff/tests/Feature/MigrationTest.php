@@ -104,4 +104,23 @@ class MigrationTest extends TestCase
 
         $this->assertMigrateKeepsRows();
     }
+
+    public function test_migrate_saves_the_first_steam_id_from_the_email(): void
+    {
+        $this->existingDatabase();
+        $replaced = User::factory()->create(['email' => '76500000000000001@steam', 'steam_id' => '76500000000000002']);
+        $realEmail = User::factory()->create(['steam_id' => '76500000000000003']);
+        DB::table('users')->update(['updated_at' => '2025-01-01 00:00:00']);
+
+        foreach (['first run', 'repeated after it stopped before saving the IDs'] as $run) {
+            $this->assertSame(0, Artisan::call('migrate'));
+
+            $this->assertSame('76500000000000001', $replaced->fresh()->original_steam_id, $run);
+            $this->assertNull($realEmail->fresh()->original_steam_id, $run);
+            $this->assertSame(0, DB::table('users')->where('updated_at', '!=', '2025-01-01 00:00:00')->count(), $run);
+
+            DB::table('users')->update(['original_steam_id' => null]);
+            DB::table('migrations')->delete();
+        }
+    }
 }
