@@ -1629,6 +1629,15 @@ button.item-picture .item-image:not(.item-image-full) {
     margin: 0;
 }
 
+/* A search field with selects */
+.history-filter:has(.filter-input) > div {
+    flex: 1 1 150px;
+}
+
+.history-filter:has(.filter-input) > div:has(.filter-input) {
+    flex: 3 1 260px;
+}
+
 .totals {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
@@ -1703,6 +1712,12 @@ button.item-picture .item-image:not(.item-image-full) {
     font-size: 14px;
 }
 
+/* A very long name must not squeeze the other columns */
+#reports strong {
+    display: inline-block;
+    max-width: 190px;
+}
+
 /* Else "Counter-Strike" breaks after its hyphen */
 .data-table [data-label='Game'] {
     white-space: nowrap;
@@ -1712,6 +1727,16 @@ button.item-picture .item-image:not(.item-image-full) {
     display: flex;
     align-items: center;
     gap: 14px;
+}
+
+.trade-item > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Room for a normal email address on one line */
+#accounts .trade-item > div {
+    min-width: min(100%, 210px);
 }
 
 .thumb {
@@ -1856,6 +1881,10 @@ button.item-picture .item-image:not(.item-image-full) {
     min-height: 220px;
     margin-top: 20px;
     padding: 32px 264px 32px 32px; /* room for the big coin */
+}
+
+.balance h1 {
+    overflow-wrap: anywhere;
 }
 
 .balance.calm {
@@ -2351,6 +2380,19 @@ textarea.filter-input {
 .features-grid .panel {
     align-content: start;
     padding: 24px;
+}
+
+.features-grid.areas {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); /* three columns for nine cards */
+}
+
+a.panel {
+    color: inherit;
+    text-decoration: none;
+}
+
+a.panel:hover {
+    background: var(--raised);
 }
 
 .features-grid svg {

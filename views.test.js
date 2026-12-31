@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|\/admin\/reports|#|{{.*}})$/, name);
   }
 }
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -106,37 +106,25 @@ for (const name of ['components/header-script']) {
       { type: 'message', from_user_id: 7, from_username: 'ann', message: 'hi', created_at: 'x' },
       { type: 'auction_won', item_id: 5, created_at: 'x' },
       { type: 'auction_bid', appid: 730, classid: '1', instanceid: '2', steam_asset_id: '3', created_at: 'x' },
+      { type: 'user_report', report_link: 'javascript:alert(1)', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports']);
   });
 }
 
-test('admin/dashboard: reports, loaded and live', async () => {
-  const html = {};
-  const live = {};
-  const receive = (row) => {
-    const context = page([]);
-    vm.runInContext('const socket = { on: (event, handler) => { socket.handler = handler; } };'
-      + block(view('admin/dashboard'), "socket.on('notification:new'") + ');', context);
-    context.row = row;
-    vm.runInContext('socket.handler(row)', context);
-    return context;
-  };
-  for (const value of ['plain', ...HOSTILE]) {
-    html[value] = (await renderList('admin/dashboard', [notification('user_report', value)])).list.children[0].innerHTML;
-    live[value] = receive(notification('user_report', value)).list.children[0].innerHTML;
-  }
-  assertSafe('loaded', (value) => html[value]);
-  assertSafe('live', (value) => live[value]);
-
-  for (const [link, target] of [['javascript:alert(1)', undefined], ['data:text/html,x', undefined], ['/admin/reports/5', '/admin/reports/5']]) {
-    const row = { ...notification('user_report', 'x'), report_link: link };
-    for (const context of [receive(row), await renderList('admin/dashboard', [row])]) {
-      context.list.children[0].click?.();
-      assert.strictEqual(context.window.location.href, target);
-    }
-  }
+test('admin/dashboard: a new report reloads the bell, and the page works without the chat server', () => {
+  let loads = 0;
+  let receive;
+  const run = (window) => vm.runInNewContext(scripts('admin/dashboard')[0], {
+    window, loadNotifications: () => { loads++; }, connectChat: () => ({ on: (event, handler) => { receive = [event, handler]; } }),
+  });
+  run({});
+  assert.strictEqual(receive, undefined);
+  run({ io() {} });
+  assert.strictEqual(receive[0], 'notification:new');
+  for (const type of ['message', 'user_report']) receive[1]({ type });
+  assert.strictEqual(loads, 1);
 });
 
 test('user/inventory: messages of the server are shown as plain text', () => {
@@ -1056,16 +1044,66 @@ test('notifications: the filters', () => {
   assert.deepStrictEqual(show('all'), [['message', 'purchase', ...auctions], false]);
 });
 
+// --- ADMIN PAGES: the whole script of the page runs ---
+function adminPage(name, lists, elements = {}) {
+  const get = (id) => (elements[id] ??= { ...part(), value: '', shown: 0, showModal() { this.shown++; }, reset() {} });
+  const context = { document: { getElementById: get, querySelectorAll: (selector) => lists[selector] }, showFieldError() {}, confirm: () => context.sure, sure: true };
+  vm.runInNewContext(scripts(name)[0], context);
+  return { get, context };
+}
+
+test('admin/view-reports: the filters, and a reply stays with its report', () => {
+  const rows = [['bugs', 'open', 'Ann'], ['inappropriate_content', 'open', 'Bob'], ['inappropriate_content', 'closed', 'Ann']]
+    .map(([type, status, textContent]) => ({ ...part(), textContent, dataset: { type, status } }));
+  const button = (action, id) => ({ ...element(), dataset: { action, id, url: `/${id}/${action}`, from: HOSTILE[0] } });
+  const [reply1, reply2, close2] = [button('reply', '1'), button('reply', '2'), button('close', '2')];
+  const replyForm = { elements: { report_id: { value: '1' } } }; // the last reply was refused
+  const message = { value: 'Hello Ann' };
+  const { get } = adminPage('admin/view-reports', { '#reports tbody tr': rows, '[data-description]': [], '[data-action]': [reply1, reply2, close2] }, { replyForm, message });
+
+  assert.deepStrictEqual([get('reply').shown, message.value, replyForm.action], [1, 'Hello Ann', '/1/reply']);
+  reply2.click();
+  assert.deepStrictEqual([get('reply').shown, message.value, replyForm.action, get('replyReport').textContent], [2, '', '/2/reply', `Report #2 from ${HOSTILE[0]}`]);
+  close2.click();
+  assert.deepStrictEqual([get('close').shown, get('closeForm').action], [1, '/2/close']);
+
+  const show = (search, status, type) => {
+    Object.entries({ search, status, type }).forEach(([id, value]) => { get(id).value = value; });
+    get('type').change();
+    return [...rows.map((row) => !row.classList.contains('hidden')), !get('noMatches').classList.contains('hidden')];
+  };
+  assert.deepStrictEqual(show('', '', 'inappropriate_content'), [false, true, true, false]);
+  assert.deepStrictEqual(show(' ann', 'closed', ''), [false, false, true, false]);
+  assert.deepStrictEqual(show('bob', 'closed', ''), [false, false, false, true]);
+});
+
+test('admin/account-manage: only the bans of the user can be reversed, and one must be chosen', () => {
+  const boxes = ['mute', 'trade'].map((value) => ({ value, label: part(), closest() { return this.label; } }));
+  let chosen = null;
+  const reverseForm = { ...element(), reset() {}, querySelectorAll: () => boxes, querySelector: () => chosen };
+  const reverse = { ...element(), dataset: { dialog: 'reverse', user: HOSTILE[0], url: '/5/reverse', trade: HOSTILE[1] } };
+  const { get, context } = adminPage('admin/account-manage', { '[data-dialog]': [reverse] }, { reverseForm });
+  reverse.click();
+  assert.deepStrictEqual(boxes.map((box) => [box.disabled, box.label.classList.contains('hidden')]), [[true, true], [false, false]]);
+  assert.deepStrictEqual([get('reverseUser').textContent, get('tradeDetails').textContent, reverseForm.action, get('reverse').shown], [HOSTILE[0], HOSTILE[1], '/5/reverse', 1]);
+
+  const send = () => {
+    let sent = true;
+    reverseForm.submit({ target: reverseForm, preventDefault() { sent = false; } });
+    return [sent, get('reverseError').textContent];
+  };
+  assert.deepStrictEqual(send(), [false, 'Please select at least one ban.']);
+  chosen = boxes[1];
+  assert.deepStrictEqual(send(), [true, '']);
+  context.sure = false;
+  assert.deepStrictEqual(send(), [false, '']);
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
-const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
-const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
 const expressions = [
   // file, the code before the expression, its variables, how often it occurs
   ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
   ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
-  ['admin/account-manage', 'odalUserInfo.innerHTML = ', (v) => ({ user: user(v) }), 2],
-  ['admin/account-manage', 'reverseBanCheckboxes.innerHTML += ', (v) => ({ mute: { reason: v }, trade: { reason: v } }), 4],
-  ['admin/view-reports', 'ModalUserInfo.innerHTML = ', report, 2],
   ['admin/gamestuff-inventory', 'emptyState.innerHTML = ', (v) => ({ searchTerm: v }), 1],
   ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
 ];
