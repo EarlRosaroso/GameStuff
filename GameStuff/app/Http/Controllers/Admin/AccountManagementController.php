@@ -9,40 +9,39 @@ use Illuminate\Support\Facades\Mail;
 
 class AccountManagementController extends Controller
 {
+    private const SORTS = [
+        'newest' => ['created_at', 'desc'],
+        'oldest' => ['created_at', 'asc'],
+        'coins_high' => ['gs_coins', 'desc'],
+        'coins_low' => ['gs_coins', 'asc'],
+    ];
+
     // Show users
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::paginate(20);
+        // The address can hold anything, also arrays
+        $input = array_filter($request->only('search', 'status', 'sort'), 'is_string');
+        $search = mb_scrub($input['search'] ?? '');
+        $status = $input['status'] ?? '';
+        $sort = isset(self::SORTS[$input['sort'] ?? '']) ? $input['sort'] : 'newest';
+        [$column, $direction] = self::SORTS[$sort];
 
-        $users->getCollection()->transform(function ($user) {
-            // Prepare active bans
-            $activeBans = [
-                'mute' => $user->is_muted ? [
-                    'reason' => $user->mute_reason ?? 'N/A',
-                    'expires_at' => $user->mute_ends_at ? $user->mute_ends_at->format('Y-m-d') : 'Permanent',
-                ] : null,
-                'trade' => $user->trade_disabled ? [
-                    'reason' => $user->trade_ban_reason ?? 'N/A',
-                    'expires_at' => $user->trade_ban_ends_at ? $user->trade_ban_ends_at->format('Y-m-d') : 'Permanent',
-                ] : null,
-            ];
+        $users = User::query()
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
+                $query->whereAny(['username', 'email', 'steam_id'], 'like', '%' . addcslashes($search, '%_\\') . '%');
+                if (ctype_digit($id = ltrim($search, '#'))) {
+                    $query->orWhere('id', $id);
+                }
+            }))
+            ->when($status === 'active', fn ($query) => $query->where('is_muted', 0)->where('trade_disabled', 0))
+            ->when($status === 'banned', fn ($query) => $query->where('trade_disabled', 1))
+            ->when($status === 'muted', fn ($query) => $query->where('is_muted', 1))
+            ->orderBy($column, $direction)
+            ->orderBy('id', $direction)
+            ->paginate(20)
+            ->withQueryString();
 
-            $user->setAttribute('active_bans', $activeBans);
-
-            // Prepare ban status
-            $banStatus = [];
-            if ($user->is_muted) {
-                $banStatus[] = 'Muted';
-            }
-            if ($user->trade_disabled) {
-                $banStatus[] = 'Trade Disabled';
-            }
-            $user->setAttribute('ban_status', count($banStatus) ? implode(' & ', $banStatus) : 'N/A');
-
-            return $user;
-        });
-
-        return view('admin.account-manage', compact('users'));
+        return view('admin.account-manage', compact('users', 'search', 'status', 'sort'));
     }
 
     // Apply Ban

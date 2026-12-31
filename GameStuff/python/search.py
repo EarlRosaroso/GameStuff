@@ -225,7 +225,7 @@ for item in filtered_items:
 
     filteredTags = [t for t in tagsArray if t.lower() not in (g.lower() for g in genericWords)]
 
-    search_text_parts = [item['rarity'], item['name']] + filteredTags + ([hero] if hero else []) + [APPID_MAP.get(item['appid'], str(item['appid']))] + [item['type']] 
+    search_text_parts = [item['rarity'] or '', item['name']] + filteredTags + ([hero] if hero else []) + [APPID_MAP.get(item['appid'], str(item['appid']))] + [item['type']] 
     item['search_text'] = ' '.join(list(dict.fromkeys(search_text_parts))).strip()
 
 

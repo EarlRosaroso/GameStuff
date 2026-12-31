@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|\/admin\/reports|#|{{.*}})$/, name);
   }
 }
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -106,37 +106,25 @@ for (const name of ['components/header-script']) {
       { type: 'message', from_user_id: 7, from_username: 'ann', message: 'hi', created_at: 'x' },
       { type: 'auction_won', item_id: 5, created_at: 'x' },
       { type: 'auction_bid', appid: 730, classid: '1', instanceid: '2', steam_asset_id: '3', created_at: 'x' },
+      { type: 'user_report', report_link: 'javascript:alert(1)', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports']);
   });
 }
 
-test('admin/dashboard: reports, loaded and live', async () => {
-  const html = {};
-  const live = {};
-  const receive = (row) => {
-    const context = page([]);
-    vm.runInContext('const socket = { on: (event, handler) => { socket.handler = handler; } };'
-      + block(view('admin/dashboard'), "socket.on('notification:new'") + ');', context);
-    context.row = row;
-    vm.runInContext('socket.handler(row)', context);
-    return context;
-  };
-  for (const value of ['plain', ...HOSTILE]) {
-    html[value] = (await renderList('admin/dashboard', [notification('user_report', value)])).list.children[0].innerHTML;
-    live[value] = receive(notification('user_report', value)).list.children[0].innerHTML;
-  }
-  assertSafe('loaded', (value) => html[value]);
-  assertSafe('live', (value) => live[value]);
-
-  for (const [link, target] of [['javascript:alert(1)', undefined], ['data:text/html,x', undefined], ['/admin/reports/5', '/admin/reports/5']]) {
-    const row = { ...notification('user_report', 'x'), report_link: link };
-    for (const context of [receive(row), await renderList('admin/dashboard', [row])]) {
-      context.list.children[0].click?.();
-      assert.strictEqual(context.window.location.href, target);
-    }
-  }
+test('admin/dashboard: a new report reloads the bell, and the page works without the chat server', () => {
+  let loads = 0;
+  let receive;
+  const run = (window) => vm.runInNewContext(scripts('admin/dashboard')[0], {
+    window, loadNotifications: () => { loads++; }, connectChat: () => ({ on: (event, handler) => { receive = [event, handler]; } }),
+  });
+  run({});
+  assert.strictEqual(receive, undefined);
+  run({ io() {} });
+  assert.strictEqual(receive[0], 'notification:new');
+  for (const type of ['message', 'user_report']) receive[1]({ type });
+  assert.strictEqual(loads, 1);
 });
 
 test('user/inventory: messages of the server are shown as plain text', () => {
@@ -231,7 +219,9 @@ function field(id, pattern) {
 
 function fakeForm(inputs, button) {
   const form = {
-    ...element(), sent: 0, querySelector: () => button, querySelectorAll: () => inputs.filter((input) => !input.disabled),
+    ...element(), sent: 0, elements: Object.fromEntries(inputs.map((input) => [input.id, input])),
+    querySelector: (selector) => (selector === '[aria-invalid=true]' ? inputs.find((input) => input.attributes['aria-invalid'] === 'true') : button),
+    querySelectorAll: () => inputs.filter((input) => !input.disabled),
     requestSubmit(submitter = null) {
       let defaultPrevented = false;
       form.submit({ submitter, get defaultPrevented() { return defaultPrevented; }, preventDefault() { defaultPrevented = true; } });
@@ -247,7 +237,7 @@ function signInPage(sources = [read('public/js/sign-in.js')], fields = { code: /
   const button = { disabled: false, textContent: 'Verify', dataset: { busy: 'Verifying...' } };
   const reveal = { ...element(), textContent: 'Show', dataset: { reveals: 'password' } };
   const form = fakeForm(inputs, button);
-  const elements = { registerForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
+  const elements = { registerForm: form, reportForm: form, ...Object.fromEntries(inputs.map((input) => [input.id, Object.assign(input, { form })])), ...ids };
   const main = element();
   const timers = [];
   const context = vm.createContext({
@@ -559,6 +549,98 @@ test('profile: the picture check, the preview and Cancel', () => {
   assert.deepStrictEqual(choose(null), ['', 'x', true]); // the choice was cancelled
 });
 
+function reportPage() {
+  const dialog = { ...element(), dataset: {}, shown: 0 };
+  const page = signInPage(scripts('components/report-form'), { type: /./, description: /./, image: /./ }, { reportSent: dialog });
+  const { context, form, image } = page;
+  dialog.showModal = () => { dialog.shown++; image.blur(); }; // it takes the focus
+  image.accept = 'image/jpeg,image/png,image/gif';
+  form.action = '/reports';
+  const clear = form.reset;
+  form.reset = () => { for (const input of Object.values(form.elements)) input.value = ''; clear(); };
+  Object.assign(context, { console: { error() {} }, location: {}, FormData: function (from) { this.from = from; } });
+  const choose = (type, size = 2 * 1024 * 1024) => {
+    Object.assign(image, { value: type ? 'x' : '', files: type ? [{ type, size }] : [] });
+    image.input();
+    image.change();
+    image.blur();
+    return page.message('image');
+  };
+  return {
+    ...page, dialog, choose, requests: [],
+    errors: () => ['type', 'description', 'image'].map(page.message),
+    fill() { page.type('bugs', form.elements.type); page.type('It broke', form.elements.description); choose('image/png'); },
+    async send(reply) {
+      context.fetch = async (url, options) => { this.requests.push([url, options]); const [status, body] = reply(); return { status, ok: status < 300, json: async () => JSON.parse(body) }; };
+      form.requestSubmit();
+      const busy = [page.button.disabled, page.button.textContent];
+      await new Promise(setImmediate);
+      assert.deepStrictEqual([page.button.disabled, page.button.textContent, form.sent], [false, 'Verify', 0]);
+      return busy;
+    },
+  };
+}
+
+test('report: every field is checked before sending, and Reset clears the messages', async () => {
+  const page = reportPage();
+  const { form, type, choose, errors, requests } = page;
+  const { type: kind, description, image } = form.elements;
+  assert.deepStrictEqual(await page.send(), [false, 'Verify']);
+  assert.deepStrictEqual([errors(), kind.focused, description.focused], [['Wrong type', 'Wrong description', 'Wrong image'], true, undefined]);
+
+  page.fill();
+  type('  \n', description);
+  await page.send();
+  assert.deepStrictEqual([errors(), description.focused], [['', 'Wrong description', ''], true]);
+  type('x', description);
+  assert.deepStrictEqual(errors(), ['', '', '']);
+
+  assert.strictEqual(choose('image/svg+xml'), 'Please select a JPG, PNG or GIF image');
+  await page.send();
+  assert.ok(image.focused);
+  assert.strictEqual(choose('image/png', 2 * 1024 * 1024 + 1), 'The image is larger than 2 MB. Please select a smaller one');
+  assert.strictEqual(choose(null), 'Wrong image');
+  assert.strictEqual(choose('image/gif'), '');
+  assert.deepStrictEqual(requests, []);
+
+  choose('text/plain');
+  form.reset();
+  assert.deepStrictEqual([errors(), image.validationMessage], [['', '', ''], '']);
+});
+
+test('report: sending, also when it fails', async () => {
+  const page = reportPage();
+  const { form, dialog, context, errors } = page;
+  const get = context.document.getElementById;
+  page.fill();
+  const failures = [
+    [() => [419, '{"message":"CSRF token mismatch."}'], 'Your session has expired. Copy your text, reload the page and try again.'],
+    [() => [500, '<html>'], 'Please try again.'],
+    [() => [200, '<html>'], 'Please try again.'],
+    [() => { throw new TypeError('offline'); }, 'Network error. Please try again.'],
+    [() => [422, JSON.stringify({ errors: { reported_user_id: [HOSTILE[0]] } })], HOSTILE[0]],
+  ];
+  for (const [reply, problem] of failures) {
+    assert.deepStrictEqual(await page.send(reply), [true, 'Sending...']);
+    assert.deepStrictEqual([get('reportError').textContent, form.elements.description.value], [`Your report was not sent. ${problem}`, 'It broke']);
+  }
+  await page.send(() => [422, JSON.stringify({ errors: { description: [HOSTILE[0]], image: ['Too big.', 'x'] } })]);
+  assert.deepStrictEqual([errors(), get('descriptionError').innerHTML, get('reportError').textContent], [['', HOSTILE[0], 'Too big.'], '', '']);
+  assert.deepStrictEqual([form.elements.description.focused, form.elements.image.focused, dialog.shown], [true, undefined, 0]);
+
+  await page.send(() => [200, JSON.stringify({ success: true, message: HOSTILE[0] })]);
+  const [url, { method, headers, body }] = page.requests.at(-1);
+  assert.deepStrictEqual([url, method, headers['X-Requested-With'], body.from === form], ['/reports', 'POST', 'XMLHttpRequest', true]);
+  assert.deepStrictEqual([dialog.shown, get('reportMessage').textContent, get('reportMessage').innerHTML], [1, HOSTILE[0], '']);
+  assert.deepStrictEqual([form.elements.description.value, errors()], ['', ['', '', '']]);
+
+  dialog.close();
+  assert.ok(!('href' in context.location)); // the general page stays
+  dialog.dataset.next = '/user/dashboard';
+  dialog.close();
+  assert.strictEqual(context.location.href, '/user/dashboard');
+});
+
 test('seller-rating: a rating is sent once and the new average is shown', async () => {
   const stars = [1, 2].map((rating) => ({ ...element(), dataset: { rating } }));
   const { context } = signInPage(scripts('components/seller-rating'), {}, {}, { '.item-rate-star': stars });
@@ -781,18 +863,247 @@ test('market: a game banner sets the game of the market filter, a second click s
   assert.deepStrictEqual([...new Set(context.opened)], ['#listed']);
 });
 
+// --- CHAT AND NOTIFICATIONS: the whole script runs ---
+const settle = () => new Promise(setImmediate);
+// An element that refuses HTML, with classes that work
+function part(...names) {
+  const list = new Set(names);
+  return {
+    ...element(), textContent: '', set innerHTML(html) { throw new Error(`HTML written: ${html}`); },
+    classList: { contains: (name) => list.has(name), remove: (name) => list.delete(name), toggle: (name, on) => list[on ? 'add' : 'delete'](name) },
+  };
+}
+
+function chatPage() {
+  const template = (type) => ({ content: { firstElementChild: { cloneNode() {
+    const parts = { '.bubble-text': part(), '.timestamp': part(), '.seen-indicator': part() };
+    return { ...part(type), type, parts, querySelector: (selector) => parts[selector] };
+  } } } });
+  const messages = {
+    rows: [], scrollHeight: 500, querySelector: () => null, get lastElementChild() { return this.rows.at(-1); },
+    appendChild(row) { row.remove = () => this.rows.splice(this.rows.indexOf(row), 1); this.rows.push(row); },
+  };
+  const page = {
+    messages, sentTemplate: template('sent'), receivedTemplate: template('received'), sendError: part(), typingIndicator: { hidden: true },
+    messageInput: { ...element(), value: '', focus() {} }, sendBtn: element(), blockBtn: {}, blockForm: element(),
+    requests: [], emitted: [], socket: {}, reply: () => [200, '{"success":true}'],
+    shown: () => messages.rows.map(({ type, parts }) => [type, parts['.bubble-text'].textContent, parts['.seen-indicator'].textContent]),
+    enter(value, shiftKey = false) {
+      let sent = false;
+      page.messageInput.value = value;
+      page.messageInput.keydown({ key: 'Enter', shiftKey, preventDefault() { sent = true; } });
+      return sent;
+    },
+  };
+  page.document = { addEventListener: (_, run) => run(), getElementById: (id) => page[id], querySelector: () => ({ content: 'token' }) };
+  vm.runInNewContext(scripts('user/message')[0].replace(/@js\(\$me.*?\)\);/, "{ id: 1, username: 'ann' };").replace('@js($chatUser->id)', '2'), {
+    document: page.document, console: { error() {} }, setTimeout: (run) => { page.timer = run; }, clearTimeout() {},
+    connectChat: () => ({ on: (event, handler) => { page.socket[event] = handler; }, emit: (event, data) => page.emitted.push([event, data?.otherUserId]) }),
+    fetch: async (url, { body }) => {
+      page.requests.push([url, JSON.parse(body)]);
+      const [status, json] = page.reply();
+      return { status, json: async () => JSON.parse(json) };
+    },
+  });
+  return page;
+}
+
+test('message: sending, also when it fails', async () => {
+  const page = chatPage();
+  const { messageInput: input, sendError, requests, shown, enter } = page;
+  assert.strictEqual(enter('hi', true), false); // Shift+Enter makes a new line
+  assert.strictEqual(enter(' \n'), true);
+  assert.deepStrictEqual(requests, []);
+  for (const text of HOSTILE) {
+    enter(text);
+    assert.deepStrictEqual([input.value, shown().at(-1)], ['', ['sent', text, '']]);
+    await settle();
+    assert.deepStrictEqual([requests.at(-1), input.value, sendError.textContent], [['/messages/store', { receiver_id: 2, message: text }], '', '']);
+  }
+
+  const failures = [
+    [() => [403, JSON.stringify({ success: false, error: HOSTILE[0] })], HOSTILE[0]],
+    [() => [422, '{"message":"x","errors":{"message":["Too long."]}}'], 'Too long.'],
+    [() => [419, '{}'], 'Your session has expired. Reload the page and try again.'],
+    [() => [500, '<html>'], 'Please try again.'],
+    [() => { throw new TypeError('offline'); }, 'Network error. Please try again.'],
+  ];
+  for (const [reply, problem] of failures) {
+    page.reply = reply;
+    enter(' lost');
+    await settle();
+    assert.deepStrictEqual([input.value, shown().length, sendError.textContent], [' lost', HOSTILE.length, `Your message was not sent. ${problem}`]);
+  }
+  enter('lost');
+  assert.strictEqual(sendError.textContent, '');
+  input.value = 'something new';
+  await settle();
+  assert.deepStrictEqual([input.value, shown().at(-1)], ['something new', ['sent', 'lost', '· Not sent']]);
+});
+
+test('message: typing, receiving, seen and blocking', async () => {
+  const page = chatPage();
+  const { messageInput: input, socket, requests, shown, typingIndicator } = page;
+  socket.connect();
+  input.input();
+  page.timer();
+  assert.deepStrictEqual(page.emitted, [['chat:join', 2], ['chat:typing', undefined], ['chat:stop_typing', undefined]]);
+  const typing = (event, username) => { socket[event]({ username }); return !typingIndicator.hidden; };
+  assert.deepStrictEqual([typing('chat:typing', 'ann'), typing('chat:typing', 'bob'), typing('chat:stop_typing'), typing('chat:typing', 'bob')], [false, true, false, true]);
+
+  for (const message of HOSTILE) {
+    socket['chat:receive']({ senderId: 2, message });
+    assert.deepStrictEqual(shown().at(-1), ['received', message, '']);
+  }
+  socket['chat:receive']({ senderId: 1, message: 'my own, from another tab' });
+  assert.deepStrictEqual([shown().length, typingIndicator.hidden, page.messages.scrollTop, requests], [HOSTILE.length, true, 500, []]);
+
+  const seen = ['/messages/mark-seen', { otherUserId: 2 }];
+  input.focus();
+  input.focus();
+  assert.deepStrictEqual(requests, [seen]); // once per message
+  page.document.activeElement = input;
+  socket['chat:receive']({ senderId: 2, message: 'hi' });
+  assert.deepStrictEqual(requests, [seen, seen]);
+
+  page.enter('hello');
+  socket['chat:seen']({ seenBy: 1, seenAt: new Date() });
+  assert.strictEqual(shown().at(-1)[2], '');
+  socket['chat:seen']({ seenBy: 2, seenAt: new Date() });
+  assert.match(shown().at(-1)[2], /^· Seen at Today \d\d:\d\d$/);
+
+  page.blockForm.submit();
+  assert.deepStrictEqual([page.blockBtn.disabled, input.disabled, page.sendBtn.disabled], [true, true, true]);
+});
+
+function notificationsPage(...rows) {
+  const items = rows.map(([type, unread], id) => {
+    const parts = { a: element() };
+    if (unread) for (const selector of ['.btn', '.tag']) parts[selector] = { ...element(), remove() { delete parts[selector]; } };
+    return { ...part(unread ? 'unread' : ''), dataset: { type, id }, parts, querySelector: (selector) => parts[selector] ?? null };
+  });
+  const filters = Object.fromEntries(['all', 'unread', 'message', 'purchase', 'auction', 'user_report'].map((filter) => [filter,
+    { ...element(), dataset: { filter, title: `No ${filter}`, text: 'None.' }, setAttribute() { this.current = true; }, removeAttribute() { this.current = false; } }]));
+  const elements = { readError: part(), markAllBtn: element(), emptyState: part('hidden'), emptyTitle: part(), emptyText: part() };
+  const page = { items, filters, ...elements, requests: [], ok: true, confirmed: true, reloads: 0 };
+  vm.runInNewContext(scripts('user/view-notifications')[0], {
+    console: { error() {} }, confirm: () => page.confirmed, loadNotifications: () => { page.reloads++; },
+    fetch: async (url, { method }) => { page.requests.push(`${method} ${url}`); return { ok: page.ok }; },
+    document: {
+      getElementById: (id) => elements[id], querySelector: () => ({ content: 'token' }),
+      querySelectorAll: (selector) => (selector === '.news-item' ? items : Object.values(filters)),
+    },
+  });
+  // Unread, with its button, with its label
+  page.unread = () => items.map((item) => [item.classList.contains('unread'), '.btn' in item.parts, '.tag' in item.parts]);
+  return page;
+}
+
+test('notifications: marking as read', async () => {
+  const [yes, no] = [[true, true, true], [false, false, false]];
+  const page = notificationsPage(['message', true], ['purchase', false], ['auction_won', true], ['system', true]);
+  const { items, requests, unread, markAllBtn, readError } = page;
+
+  page.ok = false;
+  items[0].parts['.btn'].click();
+  await settle();
+  assert.deepStrictEqual([unread(), readError.textContent, page.reloads], [[yes, no, yes, yes], 'Could not mark as read. Reload the page and try again.', 0]);
+
+  page.ok = true;
+  items[0].parts['.btn'].click();
+  await settle();
+  assert.deepStrictEqual([unread(), readError.textContent, page.reloads], [[no, no, yes, yes], '', 1]);
+  items[1].parts.a.click(); // read already
+  items[2].parts.a.click();
+  await settle();
+  assert.deepStrictEqual(unread(), [no, no, no, yes]);
+
+  page.confirmed = false;
+  markAllBtn.click();
+  page.confirmed = true;
+  markAllBtn.click();
+  await settle();
+  assert.deepStrictEqual(unread(), [no, no, no, no]);
+  assert.deepStrictEqual(requests, ['POST /notifications/read/0', 'POST /notifications/read/0', 'POST /notifications/read/2', 'POST /notifications/mark-all-read']);
+});
+
+test('notifications: the filters', () => {
+  const auctions = ['auction_bid', 'auction_outbid', 'auction_won', 'auction_lost', 'auction_closed', 'auction_end', 'auction_end_seller', 'auction_purchase'];
+  const { items, filters, emptyState, emptyTitle, emptyText } = notificationsPage(['message', true], ['purchase', false], ...auctions.map((type) => [type, false]));
+  const show = (filter) => {
+    filters[filter].click();
+    assert.deepStrictEqual(Object.keys(filters).filter((name) => filters[name].current), [filter]);
+    return [items.filter((item) => !item.classList.contains('hidden')).map((item) => item.dataset.type), !emptyState.classList.contains('hidden')];
+  };
+  assert.deepStrictEqual(show('unread'), [['message'], false]);
+  assert.deepStrictEqual(show('message'), [['message'], false]);
+  assert.deepStrictEqual(show('purchase'), [['purchase'], false]);
+  assert.deepStrictEqual(show('auction'), [auctions, false]);
+  assert.deepStrictEqual(show('user_report'), [[], true]);
+  assert.deepStrictEqual([emptyTitle.textContent, emptyText.textContent], ['No user_report', 'None.']);
+  assert.deepStrictEqual(show('all'), [['message', 'purchase', ...auctions], false]);
+});
+
+// --- ADMIN PAGES: the whole script of the page runs ---
+function adminPage(name, lists, elements = {}) {
+  const get = (id) => (elements[id] ??= { ...part(), value: '', shown: 0, showModal() { this.shown++; }, reset() {} });
+  const context = { document: { getElementById: get, querySelectorAll: (selector) => lists[selector] }, showFieldError() {}, confirm: () => context.sure, sure: true };
+  vm.runInNewContext(scripts(name)[0], context);
+  return { get, context };
+}
+
+test('admin/view-reports: the filters, and a reply stays with its report', () => {
+  const rows = [['bugs', 'open', 'Ann'], ['inappropriate_content', 'open', 'Bob'], ['inappropriate_content', 'closed', 'Ann']]
+    .map(([type, status, textContent]) => ({ ...part(), textContent, dataset: { type, status } }));
+  const button = (action, id) => ({ ...element(), dataset: { action, id, url: `/${id}/${action}`, from: HOSTILE[0] } });
+  const [reply1, reply2, close2] = [button('reply', '1'), button('reply', '2'), button('close', '2')];
+  const replyForm = { elements: { report_id: { value: '1' } } }; // the last reply was refused
+  const message = { value: 'Hello Ann' };
+  const { get } = adminPage('admin/view-reports', { '#reports tbody tr': rows, '[data-description]': [], '[data-action]': [reply1, reply2, close2] }, { replyForm, message });
+
+  assert.deepStrictEqual([get('reply').shown, message.value, replyForm.action], [1, 'Hello Ann', '/1/reply']);
+  reply2.click();
+  assert.deepStrictEqual([get('reply').shown, message.value, replyForm.action, get('replyReport').textContent], [2, '', '/2/reply', `Report #2 from ${HOSTILE[0]}`]);
+  close2.click();
+  assert.deepStrictEqual([get('close').shown, get('closeForm').action], [1, '/2/close']);
+
+  const show = (search, status, type) => {
+    Object.entries({ search, status, type }).forEach(([id, value]) => { get(id).value = value; });
+    get('type').change();
+    return [...rows.map((row) => !row.classList.contains('hidden')), !get('noMatches').classList.contains('hidden')];
+  };
+  assert.deepStrictEqual(show('', '', 'inappropriate_content'), [false, true, true, false]);
+  assert.deepStrictEqual(show(' ann', 'closed', ''), [false, false, true, false]);
+  assert.deepStrictEqual(show('bob', 'closed', ''), [false, false, false, true]);
+});
+
+test('admin/account-manage: only the bans of the user can be reversed, and one must be chosen', () => {
+  const boxes = ['mute', 'trade'].map((value) => ({ value, label: part(), closest() { return this.label; } }));
+  let chosen = null;
+  const reverseForm = { ...element(), reset() {}, querySelectorAll: () => boxes, querySelector: () => chosen };
+  const reverse = { ...element(), dataset: { dialog: 'reverse', user: HOSTILE[0], url: '/5/reverse', trade: HOSTILE[1] } };
+  const { get, context } = adminPage('admin/account-manage', { '[data-dialog]': [reverse] }, { reverseForm });
+  reverse.click();
+  assert.deepStrictEqual(boxes.map((box) => [box.disabled, box.label.classList.contains('hidden')]), [[true, true], [false, false]]);
+  assert.deepStrictEqual([get('reverseUser').textContent, get('tradeDetails').textContent, reverseForm.action, get('reverse').shown], [HOSTILE[0], HOSTILE[1], '/5/reverse', 1]);
+
+  const send = () => {
+    let sent = true;
+    reverseForm.submit({ target: reverseForm, preventDefault() { sent = false; } });
+    return [sent, get('reverseError').textContent];
+  };
+  assert.deepStrictEqual(send(), [false, 'Please select at least one ban.']);
+  chosen = boxes[1];
+  assert.deepStrictEqual(send(), [true, '']);
+  context.sure = false;
+  assert.deepStrictEqual(send(), [false, '']);
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
-const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
-const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
 const expressions = [
   // file, the code before the expression, its variables, how often it occurs
-  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: v, senderUsername: v, sentAt: '', receivedAt: '' }), 2],
-  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: 'x', senderUsername: null, recipient: { username: v }, sentAt: '', receivedAt: '' }), 2],
   ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
   ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
-  ['admin/account-manage', 'odalUserInfo.innerHTML = ', (v) => ({ user: user(v) }), 2],
-  ['admin/account-manage', 'reverseBanCheckboxes.innerHTML += ', (v) => ({ mute: { reason: v }, trade: { reason: v } }), 4],
-  ['admin/view-reports', 'ModalUserInfo.innerHTML = ', report, 2],
   ['admin/gamestuff-inventory', 'emptyState.innerHTML = ', (v) => ({ searchTerm: v }), 1],
   ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
 ];
