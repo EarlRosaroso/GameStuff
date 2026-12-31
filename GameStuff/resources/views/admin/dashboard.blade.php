@@ -10,6 +10,24 @@
         </div>
     </header>
 
+    <div class="totals">
+        <div>
+            <span class="muted">Pending cash-outs</span>
+            <strong class="stat-value">{{ number_format($pendingCashOuts->count) }}</strong>
+            PHP {{ number_format($pendingCashOuts->total, 2) }} in total. <a href="{{ route('admin.cashouts') }}">View cash-outs</a>
+        </div>
+        <div>
+            <span class="muted">New users</span>
+            <strong class="stat-value">{{ number_format($newUsers) }}</strong>
+            In the last 7 days
+        </div>
+        <div>
+            <span class="muted">Completed top-ups</span>
+            <strong class="stat-value">{{ number_format($newTopUps->count) }}</strong>
+            PHP {{ number_format($newTopUps->total, 2) }} in the last 7 days
+        </div>
+    </div>
+
     <div class="features-grid areas">
         @foreach (collect(config('admin-menu'))->flatten(1)->filter(fn ($entry) => isset($entry[4])) as [$label, $route, $icon, , $text])
             <a href="{{ route($route) }}" class="panel">
@@ -26,7 +44,7 @@
         // Without the chat server there is no io, and only the live updates are missing
         if (window.io) {
             connectChat().on('notification:new', ({ type }) => {
-                if (type === 'user_report') loadNotifications(); // the bell in the top bar
+                if (['user_report', 'cashout_request'].includes(type)) loadNotifications(); // the bell in the top bar
             });
         }
     </script>

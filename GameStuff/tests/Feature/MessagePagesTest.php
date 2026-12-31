@@ -247,9 +247,9 @@ class MessagePagesTest extends CoinTestCase
             preg_match_all('/data-type="(\w+)"/', $main, $types);
             preg_match_all('/data-filter="(\w+)"/', $main, $filters);
 
-            return [$types[1], $filters[1], str_contains($main, 'class="empty-state"'), str_contains($main, 'No new user reports right now.')];
+            return [$types[1], $filters[1], str_contains($main, 'class="empty-state"'), str_contains($main, 'No new user reports or cash-out requests right now.')];
         };
-        foreach ([[$this->user(), 'purchase', ['message', 'purchase', 'auction']], [$this->admin(), 'user_report', ['user_report']]] as [$viewer, $type, $filters]) {
+        foreach ([[$this->user(), 'purchase', ['message', 'purchase', 'auction']], [$this->admin(), 'user_report', ['user_report', 'cashout_request']]] as [$viewer, $type, $filters]) {
             $admin = (bool) $viewer->is_admin;
             $this->assertSame([[$type], ['all', 'unread', ...$filters], false, $admin], $seen($viewer, false));
             $this->assertSame([[], ['all', 'unread', ...$filters], true, $admin], $seen($viewer, true));

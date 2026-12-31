@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuctionItem;
 use App\Models\AuctionTransaction;
+use App\Models\CashOutRequest;
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
 use App\Models\Notification;
@@ -43,6 +44,35 @@ class AdminPagesTest extends CoinTestCase
             '/bot-inventory', '/admin/gamestuff-inventory', '/system-announcements'] as $url) {
             $this->get($url)->assertForbidden();
         }
+    }
+
+    public function test_the_dashboard_shows_pending_cash_outs_and_the_last_7_days(): void
+    {
+        $this->travelTo(now()->addYear()); // no other rows are this new
+        CashOutRequest::query()->delete();
+        $admin = $this->admin();
+        $numbers = function () use ($admin) {
+            $html = $this->actingAs($admin)->get('/admin/dashboard')->assertOk()->getContent();
+            preg_match_all('~<strong class="stat-value">([^<]*)</strong>\s*([^<]*?)\s*<~', $html, $shown);
+            $this->assertStringContainsString('<a href="' . route('admin.cashouts') . '">View cash-outs</a>', $html);
+
+            return array_map(null, $shown[1], $shown[2]);
+        };
+        $this->assertSame([['0', 'PHP 0.00 in total.'], ['1', 'In the last 7 days'], ['0', 'PHP 0.00 in the last 7 days']], $numbers());
+
+        $old = $this->user();
+        $old->forceFill(['created_at' => now()->subDays(8)])->save();
+        $new = $this->user();
+        foreach (['pending' => 1000, 'completed' => 500, 'rejected' => 200] as $status => $amount) {
+            foreach ([$old, $new] as $user) {
+                CashOutRequest::create(['user_id' => $user->id, 'gcash_number' => '09123456789', 'amount' => $amount, 'status' => $status]);
+            }
+        }
+        foreach ([['completed', 1000.5, 6], ['success', 200, 0], ['completed', 5000, 8], ['pending', 5000, 0], ['failed', 5000, 0]] as [$status, $amount, $days]) {
+            TopUp::create(['user_id' => $old->id, 'amount' => $amount, 'gs_coins' => 1, 'status' => $status])
+                ->forceFill(['created_at' => now()->subDays($days)])->save();
+        }
+        $this->assertSame([['2', 'PHP 2,000.00 in total.'], ['2', 'In the last 7 days'], ['2', 'PHP 1,200.50 in the last 7 days']], $numbers());
     }
 
     public function test_the_reports_page_shows_who_is_reported_and_a_filter_for_every_type(): void

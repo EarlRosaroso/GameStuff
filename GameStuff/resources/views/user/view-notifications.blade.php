@@ -1,16 +1,16 @@
 @php
     $isAdmin = (bool) auth()->user()->is_admin;
-    // Admins only see reports, and nobody else sees those
-    $notifications = $notifications->filter(fn ($n) => ($n->type === 'user_report') === $isAdmin);
+    $notifications = $notifications->filter(fn ($n) => in_array($n->type, \App\Models\Notification::ADMIN_TYPES, true) === $isAdmin);
 
     // The button, and the texts for when it finds nothing
     $filters = [
         'all' => ['All', 'No notifications', $isAdmin
-            ? "You're all caught up! No new user reports right now."
+            ? "You're all caught up! No new user reports or cash-out requests right now."
             : "You're all caught up! Notifications about your trades, messages, and auctions will appear here."],
         'unread' => ['Unread', 'No unread notifications', 'You have read all notifications.'],
     ] + ($isAdmin ? [
         'user_report' => ['User reports', 'No user reports', 'There are no user reports to review.'],
+        'cashout_request' => ['Cash-outs', 'No cash-out requests', 'There are no cash-out requests to review.'],
     ] : [
         'message' => ['Messages', 'No message notifications', 'You have no message notifications right now.'],
         'purchase' => ['Purchases', 'No purchase notifications', 'There are no purchase notifications to show.'],
@@ -30,7 +30,7 @@
     <div class="listing-header">
         <div>
             <h1>Notifications</h1>
-            <p class="muted">{{ $isAdmin ? 'View and manage user reports' : 'Stay updated with your GameStuff activities' }}</p>
+            <p class="muted">{{ $isAdmin ? 'New user reports and cash-out requests' : 'Stay updated with your GameStuff activities' }}</p>
         </div>
         <button type="button" class="btn" id="markAllBtn">Mark all as read</button>
     </div>
@@ -69,6 +69,7 @@
                     'user_report' => ['User report', route('admin.reports'), 'M6 21V4h12l-3 4 3 4H6'],
                     'report_closed' => ['Report closed', route('reports.index'), 'M6 21V4h12l-3 4 3 4H6'],
                     'cashout' => ['Cash-out', route('cashout.history'), 'M12 15V4m-4 4 4-4 4 4M4 20h16'],
+                    'cashout_request' => ['Cash-out request', route('admin.cashouts'), 'M12 15V4m-4 4 4-4 4 4M4 20h16'],
                     default => [Str::ucfirst(str_replace('_', ' ', $n->type)), '#', $bell],
                 };
             @endphp

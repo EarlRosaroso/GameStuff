@@ -272,6 +272,16 @@
                             <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
                         </a>
                     `;
+                } else if (n.type === 'cashout_request') {
+                    content = `
+                        <a href="/admin/cashouts" class="notif-link" data-type="cashout_request">
+                            <div class="notification-type cashout_request">CASH-OUT REQUEST • NEW</div>
+                            <div class="notification-content">
+                                ${getValue('message')}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
                 } else if (n.type === 'system') {
                     const message = getValue('message', 'System announcement.');
 
