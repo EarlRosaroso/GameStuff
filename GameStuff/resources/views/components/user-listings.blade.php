@@ -38,7 +38,8 @@
                 @php
                     $locked = $item->trade_locked_until?->isFuture() ?? false;
                     // The seller of a locked market item can only wait
-                    $frozen = $section === 'inactive' && !$isAuction;
+                    $frozen = $locked && !$isAuction;
+                    $takenDown = $item->takedown_reason !== null;
                 @endphp
                 <article class="item-card" data-item-id="{{ $item->id }}">
                     <x-rarity-tile :item="$item" class="item-tile">
@@ -72,21 +73,25 @@
                         <p class="listing-note"><strong>Bidding in progress</strong><br>This item has active bids and cannot be modified.</p>
                     @else
                         <div class="listing-actions">
-                            <form method="POST" action="{{ route($updateRoute, $item->id) }}" class="price-form">
-                                @csrf
-                                @method('PUT')
-                                <label class="filter-label" for="{{ $field }}-{{ $item->id }}">New {{ strtolower($fieldLabel) }}</label>
-                                <input type="number" class="filter-input" id="{{ $field }}-{{ $item->id }}" name="{{ $field }}"
-                                    value="{{ $item->$field }}" min="1" required autocomplete="off" @disabled($frozen)>
-                                <button type="submit" class="btn" @disabled($frozen)>Update {{ strtolower($fieldLabel) }}</button>
-                            </form>
+                            @if ($takenDown)
+                                <p>Taken down by an admin. Reason: {{ $item->takedown_reason }}</p>
+                            @else
+                                <form method="POST" action="{{ route($updateRoute, $item->id) }}" class="price-form">
+                                    @csrf
+                                    @method('PUT')
+                                    <label class="filter-label" for="{{ $field }}-{{ $item->id }}">New {{ strtolower($fieldLabel) }}</label>
+                                    <input type="number" class="filter-input" id="{{ $field }}-{{ $item->id }}" name="{{ $field }}"
+                                        value="{{ $item->$field }}" min="1" required autocomplete="off" @disabled($frozen)>
+                                    <button type="submit" class="btn" @disabled($frozen)>Update {{ strtolower($fieldLabel) }}</button>
+                                </form>
+                            @endif
                             <form method="POST" action="{{ route($returnRoute, $item->id) }}" class="return-form">
                                 @csrf
                                 <button type="submit" class="btn" @disabled($frozen || $locked)>
                                     {{ $locked ? 'Trade locked' : ($section === 'active' ? 'Cancel listing' : 'Return item') }}
                                 </button>
                             </form>
-                            @if ($isAuction && $section === 'inactive')
+                            @if ($isAuction && $section === 'inactive' && !$takenDown)
                                 <button type="button" class="btn open-relist-modal" data-item-id="{{ $item->id }}" data-item-name="{{ $item->name }}"
                                     data-starting-bid="{{ $item->starting_bid }}" @disabled($locked)>Relist auction</button>
                             @endif

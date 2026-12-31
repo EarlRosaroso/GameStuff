@@ -115,7 +115,7 @@ def fetch_and_tag(table_name, item_type):
         cursor.execute(f"""
             SELECT id, name, tags, rarity, appid, {cost_column} as cost_value
             FROM {table_name}
-            WHERE {listed} AND trade_locked_until < NOW()
+            WHERE {listed} AND takedown_reason IS NULL AND trade_locked_until < NOW()
         """)
         fetched_items = cursor.fetchall()
         

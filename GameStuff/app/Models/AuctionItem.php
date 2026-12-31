@@ -13,7 +13,7 @@ use App\Models\Notification; // Explicitly used in closeAuction
 
 class AuctionItem extends Model
 {
-    use HasFactory;
+    use CanBeTakenDown, HasFactory;
 
     protected $table = 'auction_items';
 
@@ -83,7 +83,8 @@ class AuctionItem extends Model
      */
     public function getIsActiveAttribute()
     {
-        return $this->listing_status == 1 && $this->end_time->isFuture() && $this->bot_status === 'holding';
+        return $this->listing_status == 1 && $this->end_time->isFuture() && $this->bot_status === 'holding'
+            && $this->takedown_reason === null;
     }
 
     /**

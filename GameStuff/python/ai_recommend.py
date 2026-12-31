@@ -233,7 +233,7 @@ def run_analysis():
         try:
             sql_steam = (
                 "SELECT id, name, tags, price FROM market_items "
-                "WHERE bot_status = 'holding' AND is_sold = 0 AND trade_locked_until < NOW()"
+                "WHERE bot_status = 'holding' AND is_sold = 0 AND takedown_reason IS NULL AND trade_locked_until < NOW()"
             )
             cursor.execute(sql_steam)
             market_items = cursor.fetchall()
@@ -250,7 +250,7 @@ def run_analysis():
             print(f"❌ ERROR: SQL Query 1 ('market_items') failed: {e}", file=sys.stderr)
 
         try:
-            sql_auction = "SELECT id, name, tags, starting_bid FROM auction_items WHERE bot_status = 'holding' AND is_sold = 0 AND listing_status = 1"
+            sql_auction = "SELECT id, name, tags, starting_bid FROM auction_items WHERE bot_status = 'holding' AND is_sold = 0 AND takedown_reason IS NULL AND listing_status = 1"
             cursor.execute(sql_auction)
             auction_items = cursor.fetchall()
             print(f"   -> Found {len(auction_items)} eligible items in 'auction_items'.")

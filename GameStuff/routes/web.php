@@ -230,6 +230,8 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/admin/reports/{id}/image', [ReportController::class, 'image'])->name('admin.reports.image');
         Route::get('/bot-inventory', [BotInventoryController::class, 'show'])->name('admin.bot.inventory');
         Route::get('/admin/gamestuff-inventory', [BotItemManagementController::class, 'index'])->name('admin.gamestuff.inventory');
+        Route::post('/admin/gamestuff-inventory/{type}/{id}/take-down', [BotItemManagementController::class, 'takeDown'])
+            ->whereIn('type', ['market', 'auction'])->name('admin.listings.take-down');
         Route::get('/system-announcements', [SystemAnnouncementsController::class, 'index'])->name('admin.system-announcements');
         Route::get('/admin/user-transactions', [UserTransactionsController::class, 'index'])->name('admin.user-transactions.index');
         Route::get('/view-topup-reports', [AdminTopUpHistoryController::class, 'reports'])->name('admin.view.topup.reports');

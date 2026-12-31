@@ -75,13 +75,13 @@ class DashboardItemsTest(unittest.TestCase):
         db = sqlite3.connect(':memory:')
         db.row_factory = lambda cursor, row: {column[0]: value for column, value in zip(cursor.description, row)}
         db.create_function('NOW', 0, lambda: '2026-02-01 00:00:00')
-        columns = 'id INTEGER PRIMARY KEY, name, tags, rarity, appid DEFAULT 570, bot_status, trade_locked_until'
+        columns = 'id INTEGER PRIMARY KEY, name, tags, rarity, appid DEFAULT 570, bot_status, trade_locked_until, takedown_reason'
         db.execute(f'CREATE TABLE market_items ({columns}, price DEFAULT 100)')
         db.execute(f'CREATE TABLE auction_items ({columns}, starting_bid DEFAULT 100, listing_status)')
-        db.executemany('INSERT INTO market_items (id, name, bot_status, trade_locked_until) VALUES (?, ?, ?, ?)',
-                       [(id, *row) for id, row in enumerate(market, 1)])
-        db.executemany('INSERT INTO auction_items (id, name, bot_status, trade_locked_until, listing_status) VALUES (?, ?, ?, ?, ?)',
-                       [(id, *row) for id, row in enumerate(auction, 101)])
+        db.executemany('INSERT INTO market_items (id, name, bot_status, trade_locked_until, takedown_reason) VALUES (?, ?, ?, ?, ?)',
+                       [(id, *row, *[None] * (4 - len(row))) for id, row in enumerate(market, 1)])
+        db.executemany('INSERT INTO auction_items (id, name, bot_status, trade_locked_until, listing_status, takedown_reason) VALUES (?, ?, ?, ?, ?, ?)',
+                       [(id, *row, *[None] * (5 - len(row))) for id, row in enumerate(auction, 101)])
 
         conn = mock.Mock(**{'cursor.return_value': db.cursor()})
         out = io.StringIO()
@@ -106,6 +106,11 @@ class DashboardItemsTest(unittest.TestCase):
 
     def test_closed_auctions_are_not_found(self):
         self.assertEqual(self.search_tables([], [('Hook closed', 'holding', self.PAST, 0)]), [])
+
+    def test_taken_down_items_are_not_found(self):
+        market = [('Hook taken down', 'holding', self.PAST, 'Fake name'), ('Hook held', 'holding', self.PAST)]
+        auction = [('Hook taken down auction', 'holding', self.PAST, 1, 'Fake name')]
+        self.assertEqual(self.search_tables(market, auction), ['Hook held'])
 
     def test_items_with_another_status_are_not_found(self):
         market = [('Hook pending', 'pending', self.PAST)]

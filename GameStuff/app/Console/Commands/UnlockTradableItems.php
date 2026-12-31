@@ -21,6 +21,7 @@ class UnlockTradableItems extends Command
             ->where('trade_locked_until', '<=', $now)           // trade lock expired
             ->where('bot_status', 'holding')                     // still held by bot
             ->where('processing', '0')                           // skip items currently processing
+            ->notTakenDown()
             ->where('end_time', '>', $now)                      // an ended auction stays closed until the seller relists it
             ->update(['listing_status' => '1']);                // unlock for listing
 

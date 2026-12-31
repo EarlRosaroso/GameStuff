@@ -1,5 +1,6 @@
 <x-layout title="User listings - GameStuff">
     <h1>User listings</h1>
+    <x-notices />
 
     <div class="history-filter">
         <div>
@@ -20,8 +21,10 @@
                 @forelse ($items as $item)
                     @php
                         $isAuction = $item instanceof \App\Models\AuctionItem;
+                        $type = $isAuction ? 'auction' : 'market';
                         $unlocked = !$item->trade_locked_until?->isFuture();
                         $status = match (true) {
+                            $item->takedown_reason !== null => 'Taken down',
                             $item->is_sold => 'Sold',
                             $isAuction => $unlocked && $item->listing_status == 1 ? 'Active' : 'Inactive',
                             default => $unlocked ? 'Available' : 'Locked',
@@ -47,9 +50,21 @@
                         </x-rarity-tile>
                         <h3 class="item-name">{{ $item->name }}</h3>
                         <p>Status: {{ $status }}</p>
+                        @if ($item->takedown_reason !== null)
+                            <p>Reason: {{ $item->takedown_reason }}</p>
+                        @endif
                         <div class="listing-actions">
                             <button type="button" class="btn" data-name="{{ $item->name }}" data-details="{{ json_encode($details) }}">Details</button>
                         </div>
+                        @if ($item->can_be_taken_down)
+                            <form action="{{ route('admin.listings.take-down', [$type, $item->id]) }}" method="POST" class="button-row"
+                                data-confirm="Take down {{ $type }} listing #{{ $item->id }} by {{ $details['Listed by'] }}: '{{ $item->name }}'?">
+                                @csrf
+                                <label class="filter-label" for="{{ $type }}Reason{{ $item->id }}">Reason</label>
+                                <input type="text" class="filter-input" id="{{ $type }}Reason{{ $item->id }}" name="takedown_reason" maxlength="500" autocomplete="off" required>
+                                <button type="submit" class="btn" data-busy="Taking down...">Take down</button>
+                            </form>
+                        @endif
                     </article>
                 @empty
                     <div class="empty-state">
@@ -98,5 +113,11 @@
             }));
             byId('details').showModal();
         }));
+
+        document.querySelectorAll('[data-confirm]').forEach((form) => form.addEventListener('submit', (e) => {
+            if (!confirm(form.dataset.confirm)) e.preventDefault();
+        }));
     </script>
+    {{-- After the script above: it disables the button of a form that is being sent --}}
+    <script src="{{ asset('js/sign-in.js') }}"></script>
 </x-layout>
