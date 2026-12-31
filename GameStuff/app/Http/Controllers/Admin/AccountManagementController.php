@@ -27,7 +27,7 @@ class AccountManagementController extends Controller
         $sort = isset(self::SORTS[$input['sort'] ?? '']) ? $input['sort'] : 'newest';
         [$column, $direction] = self::SORTS[$sort];
 
-        $users = User::query()
+        $users = User::with('profile')
             ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
                 $query->whereAny(['username', 'email', 'steam_id'], 'like', '%' . addcslashes($search, '%_\\') . '%');
                 if (ctype_digit($id = ltrim($search, '#'))) {

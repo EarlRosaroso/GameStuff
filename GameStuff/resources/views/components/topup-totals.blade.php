@@ -15,7 +15,7 @@
     <div>
         <span class="muted">Amount paid</span>
         <strong class="stat-value">PHP {{ number_format($completed->amount ?? 0, 2) }}</strong>
-        Average top-up: PHP {{ number_format($completed ? $completed->amount / $completed->count : 0, 2) }}
+        Average top-up: PHP&nbsp;{{ number_format($completed ? $completed->amount / $completed->count : 0, 2) }}
     </div>
     <div>
         <span class="muted">GSCoins received</span>

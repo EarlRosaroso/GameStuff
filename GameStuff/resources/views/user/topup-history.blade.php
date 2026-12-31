@@ -17,12 +17,12 @@
             <div>
                 <span class="muted">Completed top-ups</span>
                 <strong class="stat-value">{{ number_format($completed->count()) }}</strong>
-                PHP {{ number_format($completed->sum('amount'), 2) }} paid
+                PHP&nbsp;{{ number_format($completed->sum('amount'), 2) }} paid
             </div>
             <div>
                 <span class="muted">GSCoins received</span>
                 <strong class="stat-value"><x-coin :amount="$completed->sum('gs_coins')" /></strong>
-                Average top-up: PHP {{ number_format($completed->avg('amount') ?? 0, 2) }}
+                Average top-up: PHP&nbsp;{{ number_format($completed->avg('amount') ?? 0, 2) }}
             </div>
             <div>
                 <span class="muted">Not completed</span>
@@ -47,7 +47,7 @@
                 @foreach ($topups as $topup)
                     <tr data-status="{{ $topup->status }}">
                         <td data-label="ID">#{{ $topup->id }}</td>
-                        <td data-label="Amount">PHP {{ number_format($topup->amount, 2) }}</td>
+                        <td data-label="Amount">PHP&nbsp;{{ number_format($topup->amount, 2) }}</td>
                         <td data-label="GSCoins"><x-coin :amount="$topup->gs_coins ?? 0" /></td>
                         <td data-label="Payment method">{{ $topup->methodLabel() }}</td>
                         <td data-label="Status">{{ ['success' => 'Completed', 'completed' => 'Completed', 'pending' => 'Pending'][$topup->status] ?? 'Failed' }}</td>

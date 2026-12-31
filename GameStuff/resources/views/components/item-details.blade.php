@@ -27,13 +27,16 @@
                 {{ $seller }}
             @else
                 <div class="seller">
-                    <span class="icon-btn avatar" aria-hidden="true">{{ Str::upper(Str::substr($item->user->username, 0, 1)) }}</span>
+                    <x-avatar :user="$item->user" class="icon-btn" />
                     <div>
                         <p class="muted">Seller</p>
                         <a href="{{ auth()->check() ? route('profile.public', $item->user->username) : route('login') }}">{{ $item->user->username }}</a>
                     </div>
                 </div>
             @endisset
+            @if (auth()->check() && auth()->id() != $item->user_id)
+                <a class="btn" href="{{ route('user.message', $item->user_id) }}">Message seller</a>
+            @endif
         </div>
     </div>
 

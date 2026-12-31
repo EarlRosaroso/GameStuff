@@ -14,12 +14,7 @@
         <header class="balance calm">
             <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>
             <a class="seller" href="{{ route('profile.public', $chatUser->username) }}">
-                <span class="icon-btn avatar" aria-hidden="true">
-                    {{ Str::upper(Str::substr($chatUser->username, 0, 1)) }}
-                    @if ($chatUser->profile?->profile_picture)
-                        <img src="{{ asset('storage/' . $chatUser->profile->profile_picture) }}" alt="" onerror="this.remove()">
-                    @endif
-                </span>
+                <x-avatar :user="$chatUser" class="icon-btn" />
                 <h1>Chat with {{ $chatUser->username }}</h1>
             </a>
             <form id="blockForm" class="button-row" method="POST" action="{{ route('block.user') }}">

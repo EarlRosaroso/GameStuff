@@ -238,20 +238,20 @@ class AdminPagesTest extends CoinTestCase
 
         // The totals stay the same with a filter. 100 + 300 + 18 * 200 = 4,000 in 20 top-ups
         $page(['status' => 'failed'])->assertSee('20 completed, 1 pending, 2 failed')->assertSee('>PHP 4,000.00<', false)
-            ->assertSee('Average top-up: PHP 200.00')->assertSee('8,000')->assertSee('2 top-ups')->assertDontSee('Expired')->assertDontSee('>Completed</td>', false);
+            ->assertSee('Average top-up: PHP&nbsp;200.00', false)->assertSee('8,000')->assertSee('2 top-ups')->assertDontSee('Expired')->assertDontSee('>Completed</td>', false);
     }
 
     public function test_top_up_statistics_count_completed_money_only(): void
     {
         $this->topUps([]);
         $page = fn () => $this->actingAs($this->admin())->get('/view-topup-stats')->assertOk();
-        $page()->assertSee('0 completed, 0 pending, 0 failed')->assertSee('Average top-up: PHP 0.00')->assertSee('No data available.');
+        $page()->assertSee('0 completed, 0 pending, 0 failed')->assertSee('Average top-up: PHP&nbsp;0.00', false)->assertSee('No data available.');
         $this->get('/view-topup-reports')->assertOk()->assertSee('No top-ups found');
 
         $first = now()->subDays(29)->startOfDay();
         $this->topUps([['completed', 100, $first], ['completed', 900, $first->copy()->subSecond()], ['success', 50, now()->startOfDay()],
             ['completed', 25], ['pending', 1000], ['failed', 2000, null, 'paypal'], ['expired', 500]]);
-        $data = $page()->assertSee('4 completed, 1 pending, 2 failed')->assertSee('>PHP 1,075.00<', false)->assertSee('Average top-up: PHP 268.75')
+        $data = $page()->assertSee('4 completed, 1 pending, 2 failed')->assertSee('>PHP 1,075.00<', false)->assertSee('Average top-up: PHP&nbsp;268.75', false)
             ->assertSee('PHP 75.00')->original;
 
         $this->assertCount(30, $data['days']);

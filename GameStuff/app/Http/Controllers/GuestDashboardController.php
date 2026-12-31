@@ -21,7 +21,7 @@ class GuestDashboardController extends Controller
         $now = Carbon::now(); 
 
         // Get market items (ListedItems) - match user dashboard structure
-        $ListedItems = MarketItem::with('user')
+        $ListedItems = MarketItem::with('user.profile')
             ->notTakenDown()
             ->where('bot_status', 'holding')
             ->where('trade_locked_until', '<', $now)
@@ -29,7 +29,7 @@ class GuestDashboardController extends Controller
             ->get();
 
         // Get auction items - match user dashboard structure
-        $AuctionItems = AuctionItem::with('user')
+        $AuctionItems = AuctionItem::with('user.profile')
             ->notTakenDown()
             ->where('bot_status', 'holding')
             ->where('listing_status', 1)

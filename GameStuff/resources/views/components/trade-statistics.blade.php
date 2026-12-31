@@ -65,7 +65,7 @@
         <div>
             <span class="muted">Net {{ $net >= 0 ? 'profit' : 'loss' }}</span>
             <strong class="stat-value"><x-coin :amount="abs($net)" /></strong>
-            <p>over {{ number_format($bought['total'] + $sold['total']) }} transactions</p>
+            <p>over {{ number_format($bought['total'] + $sold['total']) }} {{ Str::plural('transaction', $bought['total'] + $sold['total']) }}</p>
         </div>
         <div>
             <span class="muted">Return</span>

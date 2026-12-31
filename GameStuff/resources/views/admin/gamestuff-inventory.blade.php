@@ -57,11 +57,13 @@
                             <button type="button" class="btn" data-name="{{ $item->name }}" data-details="{{ json_encode($details) }}">Details</button>
                         </div>
                         @if ($item->can_be_taken_down)
-                            <form action="{{ route('admin.listings.take-down', [$type, $item->id]) }}" method="POST" class="button-row"
+                            <form action="{{ route('admin.listings.take-down', [$type, $item->id]) }}" method="POST" class="stack"
                                 data-confirm="Take down {{ $type }} listing #{{ $item->id }} by {{ $details['Listed by'] }}: '{{ $item->name }}'?">
                                 @csrf
-                                <label class="filter-label" for="{{ $type }}Reason{{ $item->id }}">Reason</label>
-                                <input type="text" class="filter-input" id="{{ $type }}Reason{{ $item->id }}" name="takedown_reason" maxlength="500" autocomplete="off" required>
+                                <div>
+                                    <label class="filter-label" for="{{ $type }}Reason{{ $item->id }}">Reason</label>
+                                    <input type="text" class="filter-input" id="{{ $type }}Reason{{ $item->id }}" name="takedown_reason" maxlength="500" autocomplete="off" required>
+                                </div>
                                 <button type="submit" class="btn" data-busy="Taking down...">Take down</button>
                             </form>
                         @endif

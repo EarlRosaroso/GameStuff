@@ -57,7 +57,7 @@
                     <tr>
                         <td data-label="User">
                             <div class="trade-item">
-                                <span class="icon-btn avatar" aria-hidden="true">{{ Str::upper(Str::substr($user->username, 0, 1)) }}</span>
+                                <x-avatar :user="$user" class="icon-btn" />
                                 <div>
                                     <strong>{{ $user->username }}</strong> <span class="muted">#{{ $user->id }}</span><br>
                                     {{ $user->email }}

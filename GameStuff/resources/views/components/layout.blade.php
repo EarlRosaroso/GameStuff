@@ -103,6 +103,16 @@
                         </a>
                     @endunless
 
+                    @php $unread = \App\Models\Message::where('receiver_id', $user->id)->whereNull('seen_at')->count(); @endphp
+                    <div class="notification-container">
+                        <a href="{{ route('user.messages') }}" class="icon-btn" aria-label="Messages{{ $unread ? ", $unread unread" : '' }}">
+                            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>
+                        </a>
+                        @if ($unread)
+                            <span class="notification-badge" aria-hidden="true">{{ $unread > 99 ? '99+' : $unread }}</span>
+                        @endif
+                    </div>
+
                     <div class="notification-container">
                         <button type="button" class="icon-btn" id="messagesDropdownBtn" aria-label="Notifications">
                             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1h-15L6 17Zm4 4h4"/></svg>
@@ -120,12 +130,7 @@
                     </div>
 
                     <div class="profile-container">
-                        <button type="button" class="icon-btn avatar" id="profileDropdownBtn" aria-label="Your profile">
-                            {{ Str::upper(Str::substr($user->username, 0, 1)) }}
-                            @if ($user->profile?->profile_picture)
-                                <img src="{{ asset('storage/' . $user->profile->profile_picture) }}" alt="" onerror="this.remove()">
-                            @endif
-                        </button>
+                        <x-avatar :user="$user" tag="button" type="button" class="icon-btn" id="profileDropdownBtn" aria-label="Your profile" />
                         <div class="profile-dropdown" id="profileDropdown">
                             @unless ($user->is_admin)
                                 <a href="{{ route('user.profile') }}" class="profile-dropdown-item">View profile</a>
