@@ -6,6 +6,7 @@ use App\Models\BlockedUser;
 use App\Models\Message;
 use App\Models\Notification;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 class MessagePagesTest extends CoinTestCase
 {
@@ -70,6 +71,79 @@ class MessagePagesTest extends CoinTestCase
         $this->assertStringNotContainsString('No messages yet', $main);
         $this->assertStringContainsString('for="messageInput"', $main);
         $this->assertStringContainsString('<a class="seller" href="' . e(route('profile.public', $other->username)) . '"', $main);
+    }
+
+    /** The rows of the messages page: link, name, tag, text and time */
+    private function conversations(string $main): array
+    {
+        preg_match_all('/<li class="news-item( unread)?">\s*<a class="seller" href="([^"]*)">.*?<strong>([^<]*)<\/strong>(.*?)<p>([^<]*)<\/p>\s*<p class="muted">([^<]*)<\/p>\s*<\/div>\s*<\/a>\s*<\/li>/s', $main, $rows, PREG_SET_ORDER);
+
+        return array_map(function ($row) {
+            $this->assertSame($row[1] !== '', trim($row[4]) !== '');
+
+            return array_map(fn ($part) => trim(html_entity_decode(strip_tags($part), ENT_QUOTES)), array_slice($row, 2));
+        }, $rows);
+    }
+
+    public function test_the_messages_page_lists_only_your_conversations_newest_first(): void
+    {
+        $this->travelTo('2026-03-10 12:00');
+        [$user, $first, $second, $stranger] = [$this->user(), $this->user(), $this->user(), $this->user()];
+        $first->update(['username' => str_replace('/', '', self::HOSTILE)]);
+        $second->profile()->create(['profile_code' => 'B2', 'profile_picture' => 'theirs.png']);
+        $this->message($first, $user, 'old', ['created_at' => '2026-03-10 08:00', 'seen_at' => '2026-03-10 08:30']);
+        $this->message($user, $user, 'to myself', ['created_at' => '2026-03-10 08:45', 'seen_at' => '2026-03-10 08:50']);
+        $this->message($user, $second, str_repeat('a', 150), ['created_at' => '2026-03-10 09:00']);
+        $this->message($first, $user, 'unread', ['created_at' => '2026-03-10 09:30']);
+        $this->message($first, $user, self::HOSTILE, ['created_at' => '2026-03-10 10:00']);
+        $this->message($stranger, $second, 'not yours', ['created_at' => '2026-03-10 11:00']);
+
+        $main = $this->page('/messages', $user);
+        $this->assertSame([
+            [route('user.message', $first), $first->username, '2 new', self::HOSTILE, '2 hours ago · Mar 10, 2026 10:00 AM'],
+            [route('user.message', $second), $second->username, '', 'You: ' . str_repeat('a', 100) . '...', '3 hours ago · Mar 10, 2026 9:00 AM'],
+            [route('user.message', $user), $user->username, '', 'You: to myself', '3 hours ago · Mar 10, 2026 8:45 AM'],
+        ], $this->conversations($main));
+        $this->assertStringNotContainsString('<b onclick', $main);
+        $this->assertStringContainsString('storage/theirs.png"', $main);
+        $this->assertSame(2, Message::where('receiver_id', $user->id)->whereNull('seen_at')->count());
+    }
+
+    public function test_the_messages_page_can_be_empty_and_is_only_for_members(): void
+    {
+        $this->get('/messages')->assertRedirect(route('login'));
+
+        $main = $this->page('/messages', $this->user());
+        $this->assertStringContainsString('<h2>No messages yet</h2>', $main);
+        $this->assertSame([], $this->conversations($main));
+    }
+
+    public function test_the_messages_page_has_pages_and_a_fixed_number_of_queries(): void
+    {
+        $user = $this->user();
+        $load = function (string $url) use ($user) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $names = array_column($this->conversations($this->page($url, $user)), 1);
+            DB::disableQueryLog();
+
+            return [$names, count(DB::getQueryLog())];
+        };
+        $others = [];
+        $add = function () use ($user, &$others) {
+            $others[] = $other = $this->user();
+            $this->message($other, $user, 'hi');
+            $this->message($user, $other, 'hello');
+        };
+        $add();
+        [, $queries] = $load('/messages');
+        for ($i = 0; $i < 20; $i++) {
+            $add();
+        }
+
+        $names = array_reverse(array_column($others, 'username'));
+        $this->assertSame([array_slice($names, 0, 20), $queries], $load('/messages'));
+        $this->assertSame([[$names[20]], $queries], $load('/messages?page=2'));
     }
 
     public function test_live_messages_show_the_same_pictures(): void

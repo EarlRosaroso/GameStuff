@@ -37,7 +37,7 @@ class AdminPagesTest extends CoinTestCase
             $this->assertSame([$areas, $current, false], $menu($this->admin(), $url));
         }
         $this->assertSame([['Market', 'Auctions', 'Popular hero items', 'My listings', 'My auctions', 'Wallet', 'Top-up history', 'Cash out',
-            'Market history', 'Auction history', 'Profile', 'Reports'], 'Market', true], $menu($this->user(), '/user/dashboard'));
+            'Market history', 'Auction history', 'Messages', 'Profile', 'Reports'], 'Market', true], $menu($this->user(), '/user/dashboard'));
 
         foreach (['/admin', '/admin/dashboard', '/admin/accounts', '/admin/reports', '/admin/user-transactions', '/view-topup-reports', '/view-topup-stats', '/admin/cashouts',
             '/bot-inventory', '/admin/gamestuff-inventory', '/system-announcements'] as $url) {

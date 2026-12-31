@@ -24,6 +24,7 @@
             ['Auction history', 'user.auction-history', 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6'],
         ],
         'Account' => [
+            ['Messages', 'user.messages', 'M4 5h16v11H9l-5 4V5Z'],
             ['Profile', 'user.profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9c0-4 3-6 7-6s7 2 7 6'],
             ['Reports', 'reports.index', 'M6 21V4h12l-3 4 3 4H6'],
         ],

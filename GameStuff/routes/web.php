@@ -137,6 +137,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::post('/user/profile', [ProfileController::class, 'update'])->name('user.profile.update');
 
     // User Chats
+    Route::get('/messages', [MessageController::class, 'index'])->name('user.messages');
     Route::get('/user/{user}/message', [MessageController::class, 'showChat'])->name('user.message');
     Route::get('/chat/{user}', [MessageController::class, 'showChat']);
     Route::post('/messages/store', [MessageApiController::class, 'store'])->middleware('throttle:messages');

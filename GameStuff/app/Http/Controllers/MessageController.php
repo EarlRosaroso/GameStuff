@@ -10,6 +10,23 @@ use Illuminate\Support\Facades\Auth;
 
 class MessageController extends Controller
 {
+    public function index()
+    {
+        $userId = auth()->id();
+
+        // One row per other person
+        $conversations = Message::selectRaw('IF(sender_id = ?, receiver_id, sender_id) AS other_id, MAX(id) AS last_id,
+                SUM(receiver_id = ? AND seen_at IS NULL) AS unread', [$userId, $userId])
+            ->where(fn ($query) => $query->where('sender_id', $userId)->orWhere('receiver_id', $userId))
+            ->groupBy('other_id')
+            ->orderByDesc('last_id')
+            ->paginate(20);
+
+        $messages = Message::with(['sender.profile', 'receiver.profile'])->findMany($conversations->pluck('last_id'))->keyBy('id');
+
+        return view('user.messages', compact('conversations', 'messages'));
+    }
+
     public function show(User $user)
     {
         return view('user.message', [
