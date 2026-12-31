@@ -196,6 +196,31 @@ class AccessControlTest extends CoinTestCase
         $this->assertSame([], $this->emitted('emit-chat-message'));
     }
 
+    public function test_messages_have_a_limit_per_user(): void
+    {
+        [$ann, $bob] = [$this->user(), $this->user()];
+        $send = fn ($from, $to) => $this->actingAs($from)->postJson('/messages/store', ['receiver_id' => $to->id, 'message' => 'hi']);
+        $sent = fn () => Message::where('sender_id', $ann->id)->count();
+
+        Cache::put('chat-server-down', true); // the test app would send the events of all earlier requests again each time
+        $this->freezeTime();
+        for ($i = 0; $i < 30; $i++) {
+            $send($ann, $bob)->assertOk();
+        }
+        $send($ann, $bob)->assertStatus(429)->assertHeader('Retry-After', 60)->assertHeader('X-RateLimit-Limit', 30)
+            ->assertExactJson(['success' => false, 'error' => 'You are sending messages too fast. Please wait a minute and try again.']);
+        $this->assertSame(30, $sent());
+
+        // Neither the other actions nor the other users are limited
+        $this->postJson('/user/rate')->assertStatus(422);
+        $this->postJson('/reports')->assertStatus(422);
+        $send($bob, $ann)->assertOk();
+
+        $this->travel(61)->seconds();
+        $send($ann, $bob)->assertOk();
+        $this->assertSame(31, $sent());
+    }
+
     public function test_only_the_receiver_can_mark_messages_as_seen(): void
     {
         [$ann, $bob, $eve] = [$this->user(), $this->user(), $this->user()];

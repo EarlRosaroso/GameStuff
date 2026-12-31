@@ -112,4 +112,70 @@ class ReportPagesTest extends CoinTestCase
         $this->assertStringContainsString('<option value="purchase" selected>', $main);
         $this->assertStringContainsString('>&lt;b&gt;x</textarea>', $main);
     }
+
+    public function test_reports_have_a_limit_per_user(): void
+    {
+        Storage::fake('local');
+        [$user, $other] = [$this->user(), $this->user()];
+        $ajax = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*']; // as fetch sends it
+        $send = fn (User $from, array $headers = []) => $this->actingAs($from)->from('/reports')->post('/reports', [
+            'type' => 'purchase', 'description' => '<b>x', 'image' => UploadedFile::fake()->create('proof.gif', 1, 'image/gif'),
+        ], $headers);
+        $stored = fn () => [Report::where('user_id', $user->id)->count(), count(Storage::disk('local')->allFiles())];
+
+        $this->freezeTime();
+        for ($i = 0; $i < 10; $i++) {
+            $send($user, $ajax)->assertOk();
+        }
+        $send($user, $ajax)->assertStatus(429)->assertHeader('Retry-After', 3600)
+            ->assertExactJson(['errors' => ['form' => ['You have sent too many reports. Please try again in 60 minutes.']]]);
+
+        // Without the script the form comes back with the text
+        $this->travel(3541)->seconds();
+        $error = 'You have sent too many reports. Please try again in 1 minute.';
+        $send($user)->assertRedirect('/reports')->assertHeader('Retry-After', 59)->assertSessionHas('error', $error);
+        $main = $this->page('/reports', $user);
+        $this->assertStringContainsString("<p>$error</p>", $main);
+        $this->assertStringContainsString('<option value="purchase" selected>', $main);
+        $this->assertStringContainsString('>&lt;b&gt;x</textarea>', $main);
+        $this->assertSame([10, 10], $stored());
+
+        // Neither the other actions nor the other users are limited
+        $this->postJson('/messages/store')->assertStatus(422);
+        $this->postJson('/user/rate')->assertStatus(422);
+        $send($other, $ajax)->assertOk();
+
+        $this->travel(60)->seconds();
+        $send($user, $ajax)->assertOk();
+        $this->assertSame([11, 12], $stored()); // one image is from the other user
+    }
+
+    public function test_only_the_types_of_the_forms_are_accepted(): void
+    {
+        Storage::fake('local');
+        $other = $this->user();
+        $send = fn ($type) => $this->post('/reports', [
+            'type' => $type, 'description' => 'x', 'image' => UploadedFile::fake()->create('proof.gif', 1, 'image/gif'),
+        ], ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*']);
+
+        $this->actingAs($refused = $this->user());
+        foreach (['hacked', 'Bugs', '', ['bugs']] as $type) {
+            $send($type)->assertStatus(422)->assertJsonValidationErrors('type');
+        }
+        $this->assertSame(0, Report::where('user_id', $refused->id)->count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        $admin = $this->admin();
+        foreach (['/reports', "/reports/create/user?reported_user_id={$other->id}"] as $url) {
+            $user = $this->user(); // each has its own limit
+            foreach ($this->types($this->page($url, $user)) as $type => $label) {
+                $send($type)->assertOk();
+                $this->assertSame($type, Report::where('user_id', $user->id)->latest('id')->first()->type);
+                $this->assertSame($label, Notification::where('user_id', $admin->id)->latest('id')->first()->data['report_type']);
+            }
+        }
+
+        Report::create(['user_id' => $other->id, 'type' => 'old_type', 'description' => 'x', 'status' => 0]); // from before this rule
+        $this->actingAs($admin)->get('/admin/reports')->assertOk()->assertSee('<td data-label="Type">Old type</td>', false);
+    }
 }

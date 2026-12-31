@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use App\Services\ChatServer;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ReportController extends Controller
 {
@@ -59,7 +60,7 @@ class ReportController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'type' => 'required|string',
+            'type' => ['required', 'string', Rule::in(array_keys(Report::TYPES))],
             'description' => 'required|string',
             'image' => 'nullable|image|mimes:jpg,jpeg,png,gif,bmp,webp|max:2048', // no svg: it can contain scripts
             'reported_user_id' => 'nullable|exists:users,id',
@@ -81,19 +82,7 @@ class ReportController extends Controller
             'status' => 0,
         ]);
 
-        // Type mapping
-        $typeLabels = [
-            'bugs' => 'Bugs',
-            'listing_problem' => 'Listing Problem',
-            'purchase' => 'Purchase',
-            'harassment' => 'Harassment / Abuse',
-            'fraud' => 'Fraud / Scamming',
-            'spam' => 'Spam / Advertising',
-            'impersonation' => 'Impersonation',
-            'inappropriate_content' => 'Inappropriate Content',
-        ];
-
-        $reportTypeLabel = $typeLabels[$report->type] ?? ucfirst($report->type);
+        $reportTypeLabel = Report::TYPES[$report->type];
 
         $message = sprintf(
             "Report #%d: %s (UID %d) submitted a new report of type '%s'",

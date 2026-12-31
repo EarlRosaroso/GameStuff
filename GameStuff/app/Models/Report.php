@@ -9,6 +9,26 @@ class Report extends Model
 {
     use HasFactory;
 
+    // The types on each report form; older reports can have others
+    public const GENERAL_TYPES = [
+        'bugs' => 'Bugs',
+        'listing_problem' => 'Listing Problem',
+        'purchase' => 'Purchase',
+        'other' => 'Other',
+    ];
+
+    public const USER_TYPES = [
+        'harassment' => 'Harassment / Abuse',
+        'fraud' => 'Fraud / Scamming',
+        'spam' => 'Spam / Advertising',
+        'impersonation' => 'Impersonation',
+        'inappropriate_content' => 'Inappropriate Content',
+        'cheating' => 'Cheating / Exploits',
+        'threats' => 'Threats / Hate Speech',
+    ];
+
+    public const TYPES = self::GENERAL_TYPES + self::USER_TYPES;
+
     protected $fillable = [
         'user_id',
         'reported_user_id', 

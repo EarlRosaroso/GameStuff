@@ -1,13 +1,5 @@
 <x-layout title="Report user - GameStuff">
-    <x-report-form title="Report user" :reported-user="$reportedUser" :types="[
-        'harassment' => 'Harassment / Abuse',
-        'fraud' => 'Fraud / Scamming',
-        'spam' => 'Spam / Advertising',
-        'impersonation' => 'Impersonation',
-        'inappropriate_content' => 'Inappropriate Content',
-        'cheating' => 'Cheating / Exploits',
-        'threats' => 'Threats / Hate Speech',
-    ]">
+    <x-report-form title="Report user" :reported-user="$reportedUser" :types="\App\Models\Report::USER_TYPES">
         <div class="seller">
             <span class="icon-btn avatar" aria-hidden="true">
                 {{ Str::upper(Str::substr($reportedUser->username, 0, 1)) }}
