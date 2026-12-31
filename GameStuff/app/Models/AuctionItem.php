@@ -13,7 +13,7 @@ use App\Models\Notification; // Explicitly used in closeAuction
 
 class AuctionItem extends Model
 {
-    use CanBeTakenDown, HasFactory;
+    use CanBeTakenDown, CanBeTradeLocked, HasFactory;
 
     protected $table = 'auction_items';
 

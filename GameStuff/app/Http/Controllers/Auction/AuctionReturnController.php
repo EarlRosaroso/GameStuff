@@ -44,6 +44,14 @@ class AuctionReturnController extends Controller
             return back()->with('error', 'You must link your Steam account before returning auction items.');
         }
 
+        // ✅ Steam refuses to trade the item while it is trade-locked
+        if ($message = $item->tradeLockMessage('take it back')) {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $message], 400);
+            }
+            return back()->with('error', $message);
+        }
+
         // ✅ Lock the item, unless a bidder's coins are reserved for it (checked in the update so a bid cannot slip in)
         $locked = AuctionItem::where('id', $item->id)
             ->where('bot_status', 'holding')

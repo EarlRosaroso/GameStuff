@@ -468,6 +468,30 @@ class AuctionCoinsTest extends CoinTestCase
         $this->assertSame('trading', $item->fresh()->bot_status);
     }
 
+    public function test_a_trade_locked_auction_cannot_be_returned_or_relisted_until_the_lock_ends(): void
+    {
+        $this->travelTo('2027-01-04 15:00:00');
+        $seller = $this->user();
+        $item = $this->auction($seller, ['listing_status' => 0, 'trade_locked_until' => '2027-01-05 15:00:00']);
+        $before = $item->getAttributes();
+        $return = fn (User $user) => $this->actingAs($user)
+            ->postJson("/auction/{$item->id}/return", [], ['X-Requested-With' => 'XMLHttpRequest']);
+        $message = fn ($action) => "Steam still has this item trade-locked. You can {$action} after Jan 5, 2027 15:00.";
+
+        $return($this->user())->assertStatus(404); // not theirs
+        $return($seller)->assertStatus(400)->assertExactJson(['success' => false, 'message' => $message('take it back')]);
+        $this->post("/auction/{$item->id}/return")->assertRedirect()->assertSessionHas('error', $message('take it back'));
+        $this->post("/user/auction/relist/{$item->id}", ['starting_bid' => 15, 'end_time' => '2027-01-08 15:00:00'])
+            ->assertSessionHas('error', $message('relist it'));
+
+        Http::assertNothingSent();
+        $this->assertSame($before, $item->fresh()->getAttributes());
+
+        $this->travelTo('2027-01-05 15:00:00'); // the moment the lock ends
+        $return($seller)->assertOk();
+        $this->assertSame('trading', $item->fresh()->bot_status);
+    }
+
     public function test_auction_without_bids_can_be_relisted(): void
     {
         $seller = $this->user();

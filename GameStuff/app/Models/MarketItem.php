@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class MarketItem extends Model
 {
-    use CanBeTakenDown, HasFactory;
+    use CanBeTakenDown, CanBeTradeLocked, HasFactory;
 
     protected $table = 'market_items';
 
