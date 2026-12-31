@@ -151,6 +151,7 @@ class HostileTextTest extends CoinTestCase
 
     public function test_uploads_cannot_be_served_as_a_web_page(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         $user = $this->hostileUser();
         // Not UploadedFile::fake(): that guesses the type from the name instead of the content

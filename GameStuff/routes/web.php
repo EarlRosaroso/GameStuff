@@ -220,6 +220,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/admin', [AdminController::class, 'index']);
         Route::get('/admin/dashboard', [AdminController::class, 'index'])->name('admin.dashboard');
         Route::get('/admin/reports', [ReportController::class, 'adminIndex'])->name('admin.reports');
+        Route::get('/admin/reports/{id}/image', [ReportController::class, 'image'])->name('admin.reports.image');
         Route::get('/bot-inventory', [BotInventoryController::class, 'show'])->name('admin.bot.inventory');
         Route::get('/admin/gamestuff-inventory', [BotItemManagementController::class, 'index'])->name('admin.gamestuff.inventory');
         Route::get('/system-announcements', [SystemAnnouncementsController::class, 'index'])->name('admin.system-announcements');

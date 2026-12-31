@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -350,6 +351,33 @@ class AccessControlTest extends CoinTestCase
 
         $this->actingAs($this->admin())->post("/reports/{$report->id}/resolve")->assertSessionHas('success');
         $this->assertEquals(1, $report->fresh()->status);
+    }
+
+    public function test_only_admins_can_open_report_images(): void
+    {
+        Storage::fake('local');
+        $gif = base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+        Storage::disk('local')->put('reports/proof.gif', $gif);
+        $user = $this->user();
+        $image = fn (?string $path) => route('admin.reports.image', Report::create([
+            'user_id' => $user->id, 'type' => 'bugs', 'description' => 'x', 'image_url' => $path, 'status' => 0,
+        ])->id);
+        $url = $image('reports/proof.gif');
+
+        $this->get($url)->assertRedirect('/login');
+        $this->actingAs($user)->get($url)->assertForbidden(); // also the one who sent it
+        $this->actingAs($this->user())->get($url)->assertForbidden();
+
+        $answer = $this->actingAs($this->admin())->get($url)->assertOk()
+            ->assertHeader('Content-Type', 'image/gif')->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Content-Security-Policy', 'sandbox');
+        $this->assertSame($gif, $answer->getContent());
+        foreach (['private', 'no-store'] as $directive) {
+            $this->assertTrue($answer->headers->hasCacheControlDirective($directive), $directive);
+        }
+
+        $this->get($image(null))->assertNotFound();
+        $this->get($image('reports/gone.gif'))->assertNotFound();
     }
 
     public function test_bids_need_a_csrf_token(): void

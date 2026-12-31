@@ -77,7 +77,7 @@
                         </td>
                         <td data-label="Evidence">
                             @if ($report->image_url)
-                                <a href="{{ asset('storage/' . $report->image_url) }}" target="_blank" rel="noopener">View image</a>
+                                <a href="{{ route('admin.reports.image', $report->id) }}" target="_blank" rel="noopener">View image</a>
                             @else
                                 None
                             @endif
