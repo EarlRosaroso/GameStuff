@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
 use App\Models\User;
-use App\Events\SomeoneTradingItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -135,9 +134,6 @@ class MarketBuyController extends Controller
                 'response' => $tradeResponse,
             ]);
 
-            // ✅ NOTIFY OTHER VIEWERS ABOUT THE TRADE (with error handling)
-            $this->safeNotifyOtherViewers($item, $user, $request->input('view_session_id'));
-
         } catch (\Exception $e) {
             $transaction->cancelPurchase();
 
@@ -168,99 +164,6 @@ class MarketBuyController extends Controller
 
         return back()->with('success', 'Purchase initiated! Trade offer will arrive soon.')
                     ->with('trade', $tradeResponse);
-    }
-
-    /**
-     * Safe method to notify other viewers without causing Redis errors
-     */
-    private function safeNotifyOtherViewers(MarketItem $item, $initiatorUser, $viewSessionId = null)
-    {
-        try {
-            // Check if the ItemViewController class exists and is accessible
-            if (!class_exists('App\Http\Controllers\ItemViewController')) {
-                Log::info('ItemViewController not found, skipping view notification');
-                return 0;
-            }
-
-            // Check if Redis is available by testing a simple cache operation
-            try {
-                Cache::put('connection_test', 'test', 1);
-                $testValue = Cache::get('connection_test');
-                if ($testValue !== 'test') {
-                    throw new \Exception('Cache test failed');
-                }
-            } catch (\Exception $e) {
-                Log::warning('Cache/Redis not available for view tracking: ' . $e->getMessage());
-                return 0;
-            }
-
-            // Get current viewer count using the ItemViewController
-            $itemViewController = app('App\Http\Controllers\ItemViewController');
-            
-            if (!method_exists($itemViewController, 'getViewerCount')) {
-                Log::warning('ItemViewController::getViewerCount method not found');
-                return 0;
-            }
-
-            $viewerCount = $itemViewController->getViewerCount($item->id);
-
-            Log::info('Viewer count for item', [
-                'item_id' => $item->id,
-                'viewer_count' => $viewerCount,
-                'initiator_user_id' => $initiatorUser->id
-            ]);
-
-            // Only notify if there are 2 or more viewers (including the initiator)
-            if ($viewerCount >= 2) {
-                // Broadcast that someone started trading this item to all other viewers
-                broadcast(new SomeoneTradingItem(
-                    $item->id,
-                    $initiatorUser->id,
-                    $initiatorUser->name
-                ));
-
-                Log::info('✅ Trade notification sent to other viewers', [
-                    'item_id' => $item->id,
-                    'item_name' => $item->name,
-                    'initiator_user_id' => $initiatorUser->id,
-                    'initiator_user_name' => $initiatorUser->name,
-                    'viewer_count' => $viewerCount,
-                    'view_session_id' => $viewSessionId
-                ]);
-            } else {
-                Log::info('ℹ️ No other viewers to notify', [
-                    'item_id' => $item->id,
-                    'viewer_count' => $viewerCount
-                ]);
-            }
-
-            return $viewerCount;
-
-        } catch (\Exception $e) {
-            Log::error('❌ Failed to notify other viewers: ' . $e->getMessage(), [
-                'item_id' => $item->id,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            
-            // Don't let view tracking errors break the purchase flow
-            return 0;
-        }
-    }
-
-    /**
-     * Fallback method that completely disables view tracking if needed
-     */
-    private function disableViewTracking(MarketItem $item, $initiatorUser, $viewSessionId = null)
-    {
-        Log::info('View tracking disabled - purchase completed for item', [
-            'item_id' => $item->id,
-            'item_name' => $item->name,
-            'initiator_user_id' => $initiatorUser->id,
-            'initiator_user_name' => $initiatorUser->name
-        ]);
-        
-        return 0; // Disable view tracking
     }
 
     /**

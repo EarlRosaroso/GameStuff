@@ -12,13 +12,15 @@
         $isTrading = $item->bot_status !== 'holding';
         $isOwnItem = $user?->id === $item->user_id;
         $showBuyForm = $user && !$isOwnItem && $user->steam_id && !$user->trade_disabled;
-        $viewSessionId = uniqid('view_', true);
     }
 @endphp
 
 <x-layout :title="($item->name ?? 'Item not found') . ' - GameStuff'">
     <x-slot:head>
-        <meta name="csrf-token" content="{{ csrf_token() }}">
+        @if ($available && $user)
+            <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+            <x-chat-socket />
+        @endif
     </x-slot:head>
 
     <script>
@@ -107,7 +109,6 @@
                 <form method="POST" action="{{ route('item.buy', $item->id) }}" id="buyForm" class="stack"
                     data-item-id="{{ $item->id }}" data-bot-status="{{ $item->bot_status }}">
                     @csrf
-                    <input type="hidden" name="view_session_id" value="{{ $viewSessionId }}">
                     <button type="button" class="btn primary" id="buyButton" @disabled($isTrading || !$canBuy)
                         onclick="document.getElementById('purchaseConfirmationModal').showModal()">
                         {{ $isTrading ? 'Item being traded' : ($canBuy ? 'Purchase now' : 'Not enough coins') }}
@@ -276,35 +277,19 @@
 
     @if ($available && $user)
         <script>
-            const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+            if (window.io) { // missing when the CDN is blocked
+                const viewerCount = document.getElementById('viewerCount');
+                const socket = connectChat();
 
-            // ItemViewController only accepts strings
-            const viewSession = JSON.stringify(@js([
-                'item_id' => (string) $item->id,
-                'view_session_id' => $viewSessionId,
-                'user_id' => (string) $user->id,
-            ]));
+                socket.on('connect', () => socket.emit('item:join', { itemId: @js($item->id) }));
 
-            fetch('/api/item-view/join', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                    'Accept': 'application/json'
-                },
-                body: viewSession
-            })
-                .then(res => res.ok ? res.json() : Promise.reject(res.status))
-                .then(data => {
-                    const viewerCount = document.getElementById('viewerCount');
-                    viewerCount.textContent = `${data.viewer_count} people viewing this item`;
-                    viewerCount.hidden = !(data.viewer_count > 1);
-                })
-                .catch(err => console.error('Failed to join item view:', err));
+                socket.on('item:viewers', ({ count }) => {
+                    viewerCount.textContent = `${count} people viewing this item`;
+                    viewerCount.hidden = count <= 1;
+                });
 
-            window.addEventListener('beforeunload', () => {
-                navigator.sendBeacon('/api/item-view/leave', new Blob([viewSession], { type: 'application/json' }));
-            });
+                socket.on('disconnect', () => { viewerCount.hidden = true; });
+            }
         </script>
     @endif
 </x-layout>

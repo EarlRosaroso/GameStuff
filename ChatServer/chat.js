@@ -48,6 +48,12 @@ function chatRoom(userA, userB) {
   return `chat_between_${ids[0]}_${ids[1]}`;
 }
 
+// Each person counts once, however many tabs they have open
+function sendViewerCount(room) {
+  const viewers = [...io.sockets.adapter.rooms.get(room) ?? []].map((id) => io.sockets.sockets.get(id).data.user.id);
+  io.to(room).emit('item:viewers', { count: new Set(viewers).size });
+}
+
 // --- SOCKET CONNECTION ---
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
@@ -81,6 +87,30 @@ io.on('connection', (socket) => {
         if (room) socket.to(room).emit(event, { username });
       });
     }
+
+    // --- ITEM VIEWERS (logged-in users only) ---
+    let itemRoom = null; // the item that is open on this page
+
+    socket.on('item:join', (data) => {
+      const itemId = data?.itemId;
+      if (!Number.isSafeInteger(itemId)) return;
+
+      const previousRoom = itemRoom;
+      itemRoom = `item_${itemId}`;
+      if (previousRoom === itemRoom) return; // Avoid double join
+
+      if (previousRoom) {
+        socket.leave(previousRoom);
+        sendViewerCount(previousRoom);
+      }
+      socket.join(itemRoom);
+      sendViewerCount(itemRoom);
+    });
+
+    // Unlike 'disconnecting', this runs after the socket has left its rooms
+    socket.on('disconnect', () => {
+      if (itemRoom) sendViewerCount(itemRoom);
+    });
   }
 
   // --- AUCTIONS (guests may watch) ---

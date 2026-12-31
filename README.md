@@ -6,7 +6,7 @@ A marketplace for trading, auctioning and collecting CS2 and Dota 2 items.
 |---|---|
 | `GameStuff` | Laravel 10 web app (PHP 8.1+) |
 | `GameStuff/python` | Optional AI search service (FastAPI) |
-| `ChatServer` | Socket.IO server for chat, live auctions and notifications |
+| `ChatServer` | Socket.IO server for chat, live auctions, item viewers and notifications |
 | `BNSBot`, `AUCBot` | Steam trade bots for buy/sell and auctions |
 | `schema.sql` | Copy of the database structure, without data; the tests check that it matches the migrations |
 

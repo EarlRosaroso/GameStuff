@@ -70,7 +70,36 @@ class ItemPagesTest extends CoinTestCase
             $this->page('/item/730/9/9/9', $visitor, false)
                 ->assertSee('Item Not Found')
                 ->assertDontSee('id="buyForm"', false)
-                ->assertDontSee('/api/item-view/join');
+                ->assertDontSee('item:join')
+                ->assertDontSee('socket.io');
+        }
+    }
+
+    public function test_only_signed_in_visitors_join_the_viewers_of_an_item(): void
+    {
+        $item = $this->marketItem($seller = $this->user(), 5);
+        $join = "socket.emit('item:join', { itemId: {$item->id} })";
+
+        foreach ([$seller, $this->user(100)] as $visitor) {
+            $this->page($this->itemUrl(), $visitor)
+                ->assertSee($join, false)
+                ->assertSeeInOrder(['socket.io.min.js', 'function connectChat()', 'connectChat()'], false)
+                ->assertDontSee('view_session_id');
+        }
+        $this->page($this->itemUrl())->assertDontSee('item:join')->assertDontSee('socket.io');
+
+        $item->update(['bot_status' => 'delivered']);
+        $this->page($this->itemUrl(), $seller)->assertDontSee('item:join')->assertDontSee('socket.io');
+    }
+
+    public function test_the_old_viewer_routes_are_gone(): void
+    {
+        $this->actingAs($this->user());
+        foreach (['join', 'leave', 'notify-trading'] as $action) {
+            $this->postJson("/api/item-view/$action")->assertStatus(405); // only the GET fallback is left there
+        }
+        foreach (['viewer-count', 'active-viewers'] as $list) {
+            $this->getJson("/api/item-view/$list/1")->assertRedirect(route('user.dashboard')); // the fallback route
         }
     }
 

@@ -6,7 +6,6 @@ use App\Http\Controllers\Market\MarketBotController;
 use App\Http\Controllers\Auction\AuctionItemController;
 use App\Http\Controllers\Auction\AuctionBidController;
 use App\Http\Controllers\Auction\AuctionBotController;
-use App\Http\Controllers\ItemViewController;
 
 // /routes/api.php
 
@@ -69,14 +68,3 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auction-items', [AuctionItemController::class, 'store']);
     Route::get('/auction-items/{id}/leaderboard', [AuctionItemController::class, 'getLeaderboard']);
 });
-
-/*
-|--------------------------------------------------------------------------
-| Item View Tracking
-|--------------------------------------------------------------------------
-*/
-Route::post('/item-view/join', [ItemViewController::class, 'join']);
-Route::post('/item-view/leave', [ItemViewController::class, 'leave']);
-Route::post('/item-view/notify-trading', [ItemViewController::class, 'notifyTradingStarted']);
-Route::get('/item-view/viewer-count/{itemId}', [ItemViewController::class, 'getViewerCount']);
-Route::get('/item-view/active-viewers/{itemId}', [ItemViewController::class, 'getActiveViewers']);
