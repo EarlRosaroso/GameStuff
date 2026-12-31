@@ -343,11 +343,13 @@ CREATE TABLE `users` (
   `role` varchar(255) NOT NULL DEFAULT 'user',
   `is_admin` tinyint(1) NOT NULL DEFAULT 0,
   `steam_id` varchar(255) DEFAULT NULL,
+  `original_steam_id` varchar(255) DEFAULT NULL,
   `recommendations` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_username_unique` (`username`),
   UNIQUE KEY `users_email_unique` (`email`),
-  UNIQUE KEY `users_steam_id_unique` (`steam_id`)
+  UNIQUE KEY `users_steam_id_unique` (`steam_id`),
+  KEY `users_original_steam_id_index` (`original_steam_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

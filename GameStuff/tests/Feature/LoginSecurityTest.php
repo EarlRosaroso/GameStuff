@@ -1044,6 +1044,14 @@ class LoginSecurityTest extends CoinTestCase
         $this->assertAuthenticatedAs($user);
 
         $this->steamCallback($this->startSteamLogin(), $new)->assertSessionHas('success', 'Steam linked successfully!');
+        $this->assertReplaced($user, $old, $new);
+
+        // The owner can still go back to the old one
+        $this->steamCallback($this->startSteamLogin(), $old)->assertSessionHas('success', 'Steam linked successfully!');
+    }
+
+    private function assertReplaced(User $user, string $old, string $new): void
+    {
         $users = User::count();
 
         $this->newSession();
@@ -1054,9 +1062,42 @@ class LoginSecurityTest extends CoinTestCase
 
         $this->steamCallback($this->startSteamLogin(), $new)->assertRedirect(route('user.dashboard'));
         $this->assertAuthenticatedAs($user);
+    }
 
-        // The owner can still go back to the old one
-        $this->steamCallback($this->startSteamLogin(), $old)->assertSessionHas('success', 'Steam linked successfully!');
+    public function test_replaced_steam_account_gets_the_message_after_an_email_change(): void
+    {
+        $setEmail = function (string $old) {
+            $this->changeEmail("{$old}@example.com", null);
+            $this->verifyChange($this->code())->assertSessionHas('success');
+        };
+        $link = fn (string $old, string $new) => $this->steamCallback($this->startSteamLogin(), $new)->assertSessionHas('success', 'Steam linked successfully!');
+
+        foreach ([
+            ['76500000000000013', '76500000000000014', [$setEmail, $link]],
+            ['76500000000000017', '76500000000000018', [$link, $setEmail]],
+        ] as [$old, $new, $steps]) {
+            $user = $this->steamSignUp($old, Http::response(['response' => ['players' => [['personaname' => 'Gaben']]]]));
+            foreach ($steps as $step) {
+                $step($old, $new);
+            }
+            $this->assertSame("{$old}@example.com", $user->fresh()->email);
+
+            $this->assertReplaced($user, $old, $new);
+        }
+    }
+
+    public function test_replaced_steam_account_of_a_password_user_gets_the_message(): void
+    {
+        [$old, $middle, $new] = ['76500000000000015', '76500000000000019', '76500000000000016'];
+        $this->fakeSteam();
+        $user = $this->user();
+        $user->update(['steam_id' => null]);
+        $this->actingAs($user);
+        foreach ([$old, $middle, $new] as $steamId) {
+            $this->steamCallback($this->startSteamLogin(), $steamId)->assertSessionHas('success', 'Steam linked successfully!');
+        }
+
+        $this->assertReplaced($user, $old, $new);
     }
 
     public function test_steam_login_keeps_2fa_unless_the_device_is_trusted(): void
