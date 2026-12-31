@@ -642,6 +642,11 @@ class LoginSecurityTest extends CoinTestCase
         return $this->from('/user/profile')->post('/account/change-email', ['new_email' => $email, 'new_email_confirmation' => $email, 'current_password' => $password]);
     }
 
+    private function changePassword(string $password, ?string $current = null): TestResponse
+    {
+        return $this->from('/user/profile')->post('/account/change-password', ['new_password' => $password, 'new_password_confirmation' => $password, 'current_password' => $current]);
+    }
+
     private function verifyChange(string $code): TestResponse
     {
         return $this->from('/account/verify')->post('/account/verify', ['code' => $code]);
@@ -727,6 +732,60 @@ class LoginSecurityTest extends CoinTestCase
         // From now on it is an account like any other
         $this->actingAs($user->fresh());
         $this->changeEmail('other@example.com', null)->assertSessionHasErrors('current_password');
+    }
+
+    public function test_a_steam_account_sets_a_first_password_with_a_code_to_its_real_email(): void
+    {
+        $user = $this->steamSignUp('76500000000000013', Http::response(['response' => ['players' => [['personaname' => 'Gaben']]]]));
+        $old = $user->password;
+        $this->changePassword('first-password')->assertRedirect('/user/profile')->assertSessionMissing('pending_change_type')
+            ->assertSessionHas('error', 'Please set a real email address first. We send a code to it to confirm your password.');
+        $this->assertCount(0, $this->mails());
+
+        $this->changeEmail('gaben@example.com', null);
+        $this->verifyChange($this->code())->assertSessionHas('success');
+        $this->actingAs($user->fresh());
+        $sent = $this->mailsTo('gaben@example.com');
+        $this->changePassword('first-password')->assertRedirect(route('account.verify.form'));
+        $this->assertSame($sent + 1, $this->mailsTo('gaben@example.com'));
+
+        $this->verifyChange($this->wrong($this->code()))->assertSessionHasErrors('code');
+        $this->assertSame([$old, true], [$user->fresh()->password, $user->fresh()->needs_password]);
+        $this->verifyChange($this->code())->assertSessionHas('success')->assertSessionMissing('pending_change_first_password');
+        $this->assertFalse($user->fresh()->needs_password);
+
+        $this->newSession();
+        $this->login($user->fresh(), 'first-password')->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->changePassword('second-password')->assertSessionHasErrors('current_password');
+        $this->changePassword('second-password', 'first-password')->assertRedirect(route('account.verify.form'));
+    }
+
+    public function test_a_normal_account_with_linked_steam_needs_its_current_password(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $this->changePassword('new-password')->assertSessionHasErrors('current_password');
+        $this->changePassword('new-password', 'wrong')->assertSessionHasErrors('current_password');
+        $this->assertCount(0, $this->mails());
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+    }
+
+    public function test_a_first_password_request_ends_when_a_password_was_set_meanwhile(): void
+    {
+        foreach (['verify', 'resend'] as $action) {
+            $user = tap($this->user())->update(['needs_password' => true]);
+            $this->actingAs($user);
+            $this->changePassword('first-password')->assertRedirect(route('account.verify.form'));
+            [$code, $sent] = [$this->code(), $this->mails()->count()];
+            $user->update(['password' => 'other-password', 'needs_password' => false]);
+
+            $this->post("/account/$action", ['code' => $code])->assertRedirect(route('user.profile'))
+                ->assertSessionHas('error', 'Your account password has changed since this request. Please start again.')
+                ->assertSessionMissing('pending_change_type')->assertSessionMissing('pending_change_first_password');
+            $this->assertCount($sent, $this->mails());
+            $this->assertTrue(Hash::check('other-password', $user->fresh()->password));
+        }
     }
 
     public function test_an_address_taken_while_pending_shows_a_message(): void

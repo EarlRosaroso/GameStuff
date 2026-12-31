@@ -97,6 +97,19 @@ class MigrationTest extends TestCase
         $this->assertMigrateKeepsRows();
     }
 
+    public function test_migrate_marks_only_steam_accounts_without_a_real_email_as_without_password(): void
+    {
+        $this->existingDatabase();
+        $steam = User::factory()->create(['steam_id' => '76500000000000001', 'email' => '76500000000000001@steam']);
+        User::factory()->create(['steam_id' => '76500000000000002', 'email' => 'linked@example.com']);
+        User::factory()->create(['email' => 'unlinked@steam']);
+
+        $this->assertSame(0, Artisan::call('migrate'));
+
+        $this->assertSame([$steam->id], DB::table('users')->where('needs_password', 1)->pluck('id')->all());
+        $this->assertSame($steam->password, DB::table('users')->where('id', $steam->id)->value('password'));
+    }
+
     public function test_migrate_adds_only_a_missing_table(): void
     {
         $this->existingDatabase();

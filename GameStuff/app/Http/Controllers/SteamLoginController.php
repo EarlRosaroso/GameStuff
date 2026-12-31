@@ -102,6 +102,7 @@ class SteamLoginController extends Controller
                 'username' => $username,
                 'email' => $steamId . '@steam',
                 'password' => Str::random(40), // nobody knows it, so it cannot be used to log in
+                'needs_password' => true,
             ]);
 
             Auth::login($user);
