@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Mail\SiteEmail;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -135,10 +136,10 @@ class LoginController extends Controller
         try {
             $targetEmail = $user->two_factor_email ?: $user->email;
 
-            Mail::send('emails.two-factor-login', ['code' => $code], function ($message) use ($targetEmail) {
-                $message->to($targetEmail)
-                        ->subject('Your login verification code - GameStuff');
-            });
+            Mail::to($targetEmail)->send(new SiteEmail('Your GameStuff sign-in code', 'Finish signing in', $user->username, [
+                'Use this code to sign in to GameStuff.',
+                'Time: ' . now()->format('F j, Y \a\t g:i A') . "\nIP address: " . request()->ip(),
+            ], $code, 'If you are not signing in, somebody may have your GameStuff password, your Steam account or your email. Change those passwords now. This sign-in does not work without the code.'));
 
             return [true, 'We\'ve sent a verification code to your email. Please enter it to complete login.'];
         } catch (\Exception $e) {

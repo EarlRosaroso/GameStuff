@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Mail\SiteEmail;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -31,13 +32,12 @@ class ForgotPasswordController extends Controller
         session(['password_reset_email' => $request->email]);
 
         if ($user && $code) {
-            // Send plain text email, after the response so its timing does not show that the account exists
+            // Send the email after the response so its timing does not show that the account exists
             app()->terminating(function () use ($user, $code) {
                 try {
-                    Mail::raw("Your GameStuff verification code is: $code", function ($message) use ($user) {
-                        $message->to($user->email)
-                                ->subject('GameStuff verification code');
-                    });
+                    Mail::to($user->email)->send(new SiteEmail('Your GameStuff code to log in through email', 'Log in through email', $user->username,
+                        ['Use this code to log in to GameStuff without your password. You can then set a new password.'], $code,
+                        'If you did not ask for this, ignore this email. Nobody can log in this way without the code.'));
                 } catch (\Exception $e) {
                     \Log::error('Failed to send password reset code', ['user_id' => $user->id, 'error' => $e->getMessage()]);
                 }

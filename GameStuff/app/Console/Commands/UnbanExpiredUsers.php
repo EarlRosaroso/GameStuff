@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use App\Mail\SiteEmail;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail; // ⭐ Added Mail Facade
@@ -55,9 +56,7 @@ class UnbanExpiredUsers extends Command
             
             // ⭐ Send Mute Lifted Email. A refused address must not keep the other users banned
             $body = "You can chat again. Your mute has ended. The reason for the mute was: {$oldReason}.";
-            rescue(fn () => Mail::raw($body, function ($message) use ($user) {
-                $message->to($user->email)->subject('You can chat again on GameStuff');
-            }));
+            rescue(fn () => Mail::to($user->email)->send(new SiteEmail('You can chat again on GameStuff', 'You can chat again', $user->username, [$body])));
             
             $this->line("✅ Mute lifted for User ID: {$user->id} ({$user->name})");
             $unbannedCount++;
@@ -85,9 +84,7 @@ class UnbanExpiredUsers extends Command
             
             // ⭐ Send Trade Ban Lifted Email
             $body = "You can trade again. Your trade ban has ended. The reason for the ban was: {$oldReason}.";
-            rescue(fn () => Mail::raw($body, function ($message) use ($user) {
-                $message->to($user->email)->subject('You can trade again on GameStuff');
-            }));
+            rescue(fn () => Mail::to($user->email)->send(new SiteEmail('You can trade again on GameStuff', 'You can trade again', $user->username, [$body])));
             
             $this->line("✅ Trade ban lifted for User ID: {$user->id} ({$user->name})");
             $unbannedCount++;

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Mail;
+use App\Mail\SiteEmail;
 use App\Services\OneTimeCode;
 
 class TwoFactorController extends Controller
@@ -61,10 +62,13 @@ class TwoFactorController extends Controller
         $request->session()->put('2fa_setup_email', $email);
 
         try {
-            Mail::send('emails.two-factor-code', ['code' => $code], function ($message) use ($email) {
-                $message->to($email)
-                        ->subject('Your two-factor authentication code - GameStuff');
-            });
+            // The user can enter any address, so only their own gets the name
+            $username = $email === $request->user()->email ? $request->user()->username : null;
+            Mail::to($email)->send(new SiteEmail('Your GameStuff code to turn on two-factor authentication', 'Turn on two-factor authentication', $username, [
+                'Use this code to turn on two-factor authentication for your GameStuff account.',
+                'Time: ' . now()->format('F j, Y \a\t g:i A') . "\nIP address: " . $request->ip(),
+            ], $code, 'If you did not ask for this, somebody may be signed in to your account. Change your GameStuff and Steam passwords now. '
+                . 'If you do not use GameStuff, ignore this email. Nothing changes without the code.'));
 
             return response()->json([
                 'success' => true,

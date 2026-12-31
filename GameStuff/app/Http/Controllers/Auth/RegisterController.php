@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Mail\SiteEmail;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -47,12 +48,8 @@ class RegisterController extends Controller
             return back()->withErrors(['email' => OneTimeCode::THROTTLED])->with('error', OneTimeCode::THROTTLED);
         }
 
-        // send code via plain-text email to Gmail
         try {
-            Mail::raw("Your GameStuff verification code is: $code", function($message) use ($validated) {
-                $message->to($validated['email'])
-                        ->subject('GameStuff account verification code');
-            });
+            Mail::to($validated['email'])->send($this->codeEmail($code));
         } catch (\Exception $e) {
             session()->forget('pending_user');
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
@@ -91,11 +88,7 @@ class RegisterController extends Controller
         }
 
         try {
-            // send code directly via Gmail
-            Mail::raw("Your GameStuff verification code is: $code", function($message) use ($pending) {
-                $message->to($pending['email'])
-                        ->subject('GameStuff account verification code');
-            });
+            Mail::to($pending['email'])->send($this->codeEmail($code));
         } catch (\Exception $e) {
             return back()->withErrors(['email' => 'Failed to resend verification email.']);
         }
@@ -144,6 +137,14 @@ class RegisterController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('user.dashboard')->with('success', 'Account created and verified!');
+    }
+
+    // Without the username: anyone can enter this address, with any text as the name
+    private function codeEmail(string $code): SiteEmail
+    {
+        return new SiteEmail('Your GameStuff sign-up code', 'Confirm your email', null,
+            ['Use this code to sign up for GameStuff.'], $code,
+            'If you did not sign up, ignore this email. No account is made without the code.');
     }
 
     private function account(): string

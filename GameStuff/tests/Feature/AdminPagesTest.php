@@ -11,9 +11,10 @@ use App\Models\Notification;
 use App\Models\Report;
 use App\Models\TopUp;
 use App\Models\User;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class AdminPagesTest extends CoinTestCase
 {
@@ -123,9 +124,10 @@ class AdminPagesTest extends CoinTestCase
         $reply('Fixed, <thanks>')->assertSee('Email sent to the submitter successfully.');
         $this->assertCount(1, $sent());
         $email = $sent()[0]->getOriginalMessage();
-        $this->assertSame([$user->email, 'Fixed, <thanks>'], [$email->getTo()[0]->getAddress(), $email->getTextBody()]);
+        $this->assertSame($user->email, $email->getTo()[0]->getAddress());
+        $this->assertStringContainsString("\n\nFixed, <thanks>\n\n", $email->getTextBody());
 
-        Mail::shouldReceive('raw')->once()->andThrow(new \Exception('550 secret'));
+        Event::listen(MessageSending::class, fn () => throw new \Exception('550 secret'));
         $this->followingRedirects();
         $reply('My <b>text')->assertOk()->assertSee('<p>The email could not be sent.', false)->assertDontSee('successfully')->assertDontSee('550 secret')
             ->assertSee('name="report_id" value="' . $report->id . '"', false)->assertSee('>My &lt;b&gt;text</textarea>', false);

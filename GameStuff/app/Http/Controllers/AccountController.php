@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\SiteEmail;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -27,6 +28,30 @@ class AccountController extends Controller
     private function approvedEmail(): ?string
     {
         return session('pending_change_type') === 'email' && session('pending_change_approved') ? session('pending_change_data') : null;
+    }
+
+    /**
+     * The email for the pending change, the same for a first and a resent code.
+     */
+    private function codeEmail(User $user, string $code): SiteEmail
+    {
+        if (session('pending_change_type') === 'password') {
+            return session('pending_change_first_password')
+                ? new SiteEmail('Your GameStuff code to set a password', 'Set a password', $user->username,
+                    ['Use this code to set a password for your GameStuff account.'], $code,
+                    'If you did not ask for this, somebody may be signed in to your account through Steam. Change your Steam password now and write to us. No password is set without the code.')
+                : new SiteEmail('Your GameStuff code to change your password', 'Change your password', $user->username,
+                    ['Use this code to change the password of your GameStuff account.'], $code,
+                    'If you did not ask for this, somebody may know your password. Change it now. Your password stays the same without the code.');
+        }
+
+        // The new address may belong to somebody else, so it does not get the name
+        $approved = $this->approvedEmail();
+
+        return new SiteEmail('Your GameStuff code to change your email', 'Change your email', $approved ? null : $user->username,
+            ['Use this code to change the email of your GameStuff account to ' . session('pending_change_data') . '.'], $code,
+            $approved ? 'If you did not ask for this, ignore this email. Your address is not used without the code.'
+                : 'If you did not ask for this, somebody may know your password. Change it now. Your email stays the same without the code.');
     }
 
     /**
@@ -95,10 +120,7 @@ class AccountController extends Controller
         ]);
 
         try {
-            Mail::raw("A request was made to change your GameStuff password. Your verification code is: $code", function($message) use ($user) {
-                $message->to($user->email)
-                        ->subject('GameStuff sensitive account change verification');
-            });
+            Mail::to($user->email)->send($this->codeEmail($user, $code));
         } catch (\Exception $e) {
             session()->forget(self::PENDING);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
@@ -144,10 +166,7 @@ class AccountController extends Controller
         ]);
 
         try {
-            Mail::raw("A request was made to change your GameStuff email to {$request->new_email}. Your verification code is: $code", function($message) use ($address) {
-                $message->to($address)
-                        ->subject('GameStuff sensitive account change verification');
-            });
+            Mail::to($address)->send($this->codeEmail($user, $code));
         } catch (\Exception $e) {
             session()->forget(self::PENDING);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
@@ -251,9 +270,6 @@ class AccountController extends Controller
             return $refused;
         }
 
-        $changeType = session('pending_change_type');
-        $subject = ($changeType === 'password') ? 'password change verification' : 'email change verification';
-
         // generate new 6-digit code
         $newEmail = $this->approvedEmail();
         [$key, $address] = $this->codeTarget($user, $newEmail);
@@ -263,10 +279,7 @@ class AccountController extends Controller
         }
 
         try {
-            Mail::raw("A request was made to confirm your account change. Your new verification code is: $code", function($message) use ($address, $subject) {
-                $message->to($address)
-                        ->subject("GameStuff account verification code: $subject");
-            });
+            Mail::to($address)->send($this->codeEmail($user, $code));
         } catch (\Exception $e) {
             return back()->withErrors(['email' => 'Failed to resend verification email.']);
         }

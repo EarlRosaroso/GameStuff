@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 
 class AdminAccountsTest extends CoinTestCase
 {
@@ -21,7 +24,10 @@ class AdminAccountsTest extends CoinTestCase
 
     public function test_a_refused_email_does_not_stop_bans_from_being_applied_or_lifted(): void
     {
-        Mail::shouldReceive('raw')->times(4)->andThrow(new \Exception('Address refused'));
+        Event::listen(MessageSending::class, function () use (&$tries) {
+            $tries++;
+            throw new \Exception('Address refused');
+        });
         [$first, $second] = [$this->user(), $this->user()];
         $admin = $this->actingAs($this->admin());
 
@@ -35,6 +41,7 @@ class AdminAccountsTest extends CoinTestCase
         $second->update($expired);
         $this->artisan('app:unban-expired-users')->assertSuccessful();
         $this->assertEquals([0, 0], [$first->fresh()->is_muted, $second->fresh()->is_muted]);
+        $this->assertSame(4, $tries);
     }
 
     public function test_ban_emails_say_what_changed_until_when_and_why(): void
@@ -59,7 +66,8 @@ class AdminAccountsTest extends CoinTestCase
             ['You can chat again on GameStuff', 'You can chat again. Your mute has ended. The reason for the mute was: not given.'],
             ['You can trade again on GameStuff', 'You can trade again. Your trade ban has ended. The reason for the ban was: Abuse.'],
         ], Mail::mailer()->getSymfonyTransport()->messages()->map->getOriginalMessage()
-            ->map(fn ($mail) => [$mail->getSubject(), $mail->getTextBody()])->all());
+            // The text between the greeting and the footer
+            ->map(fn ($mail) => [$mail->getSubject(), Str::between($mail->getTextBody(), "Hi {$user->username},\n\n", "\n\n--\n")])->all());
     }
 
     public function test_only_expired_bans_are_lifted_every_five_minutes(): void
@@ -80,7 +88,7 @@ class AdminAccountsTest extends CoinTestCase
     public function test_two_runs_at_once_send_one_email_per_ban_and_keep_an_extended_ban(): void
     {
         // While the first email is sent, an admin extends a ban and a second run starts
-        Mail::shouldReceive('raw')->andReturnUsing(function () use (&$sent, &$extended, &$end) {
+        Event::listen(MessageSending::class, function () use (&$sent, &$extended, &$end) {
             if (++$sent > 1) return;
             $extended->update([$end => now()->addDay()]);
             $this->artisan('app:unban-expired-users')->assertSuccessful();

@@ -130,7 +130,7 @@ class ProfilePagesTest extends CoinTestCase
             $this->post("/account/change-$type", $fields + ['current_password' => 'password'])->assertRedirect('/account/verify');
             $steps = $type === 'email' ? ['A new verification code was sent to your new email.', $message] : [$message];
             foreach ($steps as $shown) {
-                preg_match('/code is: (\d{6})/', Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getTextBody(), $code);
+                preg_match('/^(\d{6})$/m', Mail::mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage()->getTextBody(), $code);
                 $this->assertShownOnce($shown, $this->from('/account/verify')->followingRedirects()->post('/account/verify', ['code' => $code[1]]));
             }
         }

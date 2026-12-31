@@ -65,8 +65,7 @@ class LoginSecurityTest extends CoinTestCase
     {
         $mail = $this->mails()->map->getOriginalMessage()
             ->last(fn ($mail) => !$to || $mail->getTo()[0]->getAddress() === $to);
-        // The HTML templates contain other 6-digit numbers (colours)
-        preg_match('/(?<![#\w])\d{6}(?!\w)/', strip_tags(preg_replace('/<style.*?<\/style>/s', '', $mail->getHtmlBody() ?? $mail->getTextBody())), $match);
+        preg_match('/^\d{6}$/m', $mail->getTextBody(), $match);
 
         return $match[0];
     }
@@ -610,7 +609,7 @@ class LoginSecurityTest extends CoinTestCase
             $this->changePassword('new-password')->assertRedirect(route('user.profile'))->assertSessionHasNoErrors()
                 ->assertSessionHas('success')->assertSessionMissing('pending_change_type')->assertSessionMissing('pending_change_data');
             // The reset email is the only one: tests repeat it on every request
-            $this->assertSame(['GameStuff verification code'], $this->mails()->map->getOriginalMessage()->map->getSubject()->unique()->all());
+            $this->assertSame(['Your GameStuff code to log in through email'], $this->mails()->map->getOriginalMessage()->map->getSubject()->unique()->all());
             $this->assertFalse($user->fresh()->needs_password);
 
             $this->assertCurrentPasswordNeeded(); // it works once

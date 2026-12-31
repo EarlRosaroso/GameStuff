@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Mail\SiteEmail;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\User;
@@ -94,13 +95,9 @@ class AccountManagementController extends Controller
         // ⭐ EMAIL LOGIC FOR APPLY BAN
         if ($banApplied && !empty($emailContent)) {
             $subject = 'Your GameStuff account was muted or banned from trading';
-            $body = implode("\n\n", $emailContent); // Join all ban messages
 
-            // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged
-            rescue(fn () => Mail::raw($body, function ($message) use ($user, $subject) {
-                $message->to($user->email)
-                        ->subject($subject);
-            }));
+            // The ban is already saved, so a refused address (such as <id>@steam) is only logged
+            rescue(fn () => Mail::to($user->email)->send(new SiteEmail($subject, 'Your account was muted or banned from trading', $user->username, $emailContent)));
         }
         // ⭐ END EMAIL LOGIC
 
@@ -143,13 +140,9 @@ class AccountManagementController extends Controller
         // ⭐ EMAIL LOGIC FOR REVERSE BAN
         if ($banReversed && !empty($emailContent)) {
             $subject = 'A ban on your GameStuff account was lifted';
-            $body = implode("\n\n", $emailContent); // Join all reversal messages
 
-            // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged
-            rescue(fn () => Mail::raw($body, function ($message) use ($user, $subject) {
-                $message->to($user->email)
-                        ->subject($subject);
-            }));
+            // The ban is already saved, so a refused address (such as <id>@steam) is only logged
+            rescue(fn () => Mail::to($user->email)->send(new SiteEmail($subject, 'A ban was lifted', $user->username, $emailContent)));
         }
         // ⭐ END EMAIL LOGIC
 
