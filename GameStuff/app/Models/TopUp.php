@@ -90,6 +90,11 @@ class TopUp extends Model
         ]);
     }
 
+    public function methodLabel()
+    {
+        return ['gcash' => 'GCash', 'paypal' => 'PayPal'][strtolower($this->payment_method)] ?? ucfirst($this->payment_method);
+    }
+
     public function isCompleted()
     {
         return $this->status === 'completed';

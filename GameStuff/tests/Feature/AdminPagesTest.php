@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuctionTransaction;
+use App\Models\MarketTransaction;
 use App\Models\Report;
+use App\Models\TopUp;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 
@@ -21,13 +24,15 @@ class AdminPagesTest extends CoinTestCase
         };
         $areas = ['Dashboard', 'Notifications', 'Accounts', 'Reports', 'Transactions', 'Top-ups', 'Top-up statistics', 'Cash-outs',
             'Bot inventory', 'User listings', 'Market', 'Announcements'];
-        foreach (['/admin' => 'Dashboard', '/admin/dashboard' => 'Dashboard', '/admin/accounts' => 'Accounts', '/admin/reports' => 'Reports', '/user/dashboard' => 'Market'] as $url => $current) {
+        foreach (['/admin' => 'Dashboard', '/admin/dashboard' => 'Dashboard', '/admin/accounts' => 'Accounts', '/admin/reports' => 'Reports',
+            '/admin/user-transactions' => 'Transactions', '/view-topup-reports' => 'Top-ups', '/view-topup-stats' => 'Top-up statistics',
+            '/admin/cashouts' => 'Cash-outs', '/user/dashboard' => 'Market'] as $url => $current) {
             $this->assertSame([$areas, $current, false], $menu($this->admin(), $url));
         }
         $this->assertSame([['Market', 'Auctions', 'For you', 'My listings', 'My auctions', 'Wallet', 'Top-up history', 'Cash out',
             'Market history', 'Auction history', 'Profile', 'Reports'], 'Market', true], $menu($this->user(), '/user/dashboard'));
 
-        foreach (['/admin', '/admin/dashboard', '/admin/accounts', '/admin/reports'] as $url) {
+        foreach (['/admin', '/admin/dashboard', '/admin/accounts', '/admin/reports', '/admin/user-transactions', '/view-topup-reports', '/view-topup-stats', '/admin/cashouts'] as $url) {
             $this->get($url)->assertForbidden();
         }
     }
@@ -115,5 +120,95 @@ class AdminPagesTest extends CoinTestCase
         $this->from("/admin/accounts?search=$tag")->followingRedirects()
             ->post(route('admin.accounts.applyBan', $admin), ['ban_types' => ['mute']])
             ->assertSee('<p>You cannot ban yourself.</p>', false)->assertSee('value="' . $tag . '"', false);
+    }
+
+    public function test_transactions_show_one_type_with_totals_over_every_page(): void
+    {
+        MarketTransaction::query()->delete();
+        AuctionTransaction::query()->delete();
+        $admin = $this->admin();
+        $page = fn ($query = []) => $this->actingAs($admin)->get('/admin/user-transactions?' . http_build_query($query))->assertOk();
+        $page()->assertSee('No market transactions');
+
+        [$small, $big, $buyer] = [$this->user(), $this->user(), $this->user()];
+        $item = $this->marketItem($small, 10);
+        $trade = fn ($seller, $price, $status = 'completed', $itemId = null) => MarketTransaction::create(
+            ['market_item_id' => $itemId ?? $item->id, 'buyer_id' => $buyer->id, 'seller_id' => $seller->id, 'price' => $price, 'status' => $status])->id;
+        $ids = array_map(fn () => $trade($small, 10), range(1, 20)); // the same second: the id decides
+        $ids[] = $trade($big, 1010, 'completed', $item->id + 1000);
+        $trade($small, 5000, 'pending');
+        $trade($small, 5000, 'failed');
+        $dota = $this->auction($small, ['appid' => 570]);
+        foreach (['completed' => 7, 'pending' => 900] as $status => $price) {
+            AuctionTransaction::create(['auction_item_id' => $dota->id, 'buyer_id' => $buyer->id, 'seller_id' => $small->id, 'price' => $price, 'status' => $status]);
+        }
+
+        foreach ([[], ['type' => 'x'], ['type' => ['auction']]] as $query) {
+            $data = $page($query)->assertSee('Market (21)')->assertSee('Auction (1)')->assertSee('Page 1 of 2')->assertSee('Item deleted')->original;
+            $this->assertSame([1210, 1010, 730], [(int) $data['totals']->coins, (int) $data['totals']->highest, $data['topGame']]);
+            $this->assertEqualsWithDelta(1210 / 21, $data['totals']->average, 0.001);
+            $this->assertTrue($big->is($data['topSeller']));
+            $this->assertSame(array_slice(array_reverse($ids), 0, 20), $data['transactions']->pluck('id')->all());
+        }
+        $this->assertSame([$ids[0]], $page(['page' => 2])->original['transactions']->pluck('id')->all());
+        $page(['page' => 9])->assertSee('This page does not exist');
+        $page(['type' => 'market'])->assertSee('type=market&amp;page=2', false);
+
+        $data = $page(['type' => 'auction'])->assertSee('Completed auction trades')->assertSee('Dota 2')->original;
+        $this->assertSame([7, 570, 1], [(int) $data['totals']->coins, $data['topGame'], $data['transactions']->total()]);
+
+        $buyer->delete();
+        $page()->assertSee('Unknown');
+    }
+
+    private function topUps(array $rows): array
+    {
+        TopUp::query()->delete();
+        $user = $this->user();
+
+        return array_map(fn ($row) => TopUp::forceCreate(['user_id' => $user->id, 'amount' => $row[1], 'gs_coins' => $row[1] * 2, 'status' => $row[0],
+            'created_at' => $row[2] ?? now(), 'payment_method' => $row[3] ?? 'gcash'])->id, $rows);
+    }
+
+    public function test_top_up_reports_filter_and_count_completed_money_only(): void
+    {
+        $ids = $this->topUps([['completed', 100], ['success', 300], ['pending', 1000], ['failed', 2000], ['expired', 500], ...array_fill(0, 18, ['completed', 200])]);
+        $admin = $this->admin();
+        $page = fn ($query) => $this->actingAs($admin)->get('/view-topup-reports?' . http_build_query($query))->assertOk();
+        $found = fn ($query) => $page($query)->viewData('topups')->map(fn ($topup) => array_search($topup->id, $ids))->all();
+
+        $this->assertSame(range(22, 3), $found([]));
+        $this->assertSame([2, 1, 0], $found(['page' => 2]));
+        $this->assertSame([4, 3], $found(['status' => 'failed']));
+        $this->assertSame([2], $found(['status' => 'pending']));
+        $this->assertSame([0, ...range(5, 22), 1], $found(['status' => 'completed', 'sort' => 'amount_low']));
+        $this->assertSame([3, 2, 4, 1], array_slice($found(['sort' => 'amount_high']), 0, 4));
+        $this->assertSame(range(0, 19), $found(['sort' => 'oldest', 'status' => ['x']]));
+        $page(['status' => 'x', 'sort' => ['x'], 'page' => ['x']])->assertSee('Page 1 of 2');
+        $page(['sort' => 'oldest'])->assertSee('sort=oldest&amp;page=2', false);
+        $page(['page' => 9])->assertSee('This page does not exist');
+
+        // The totals stay the same with a filter. 100 + 300 + 18 * 200 = 4,000 in 20 top-ups
+        $page(['status' => 'failed'])->assertSee('20 completed, 1 pending, 2 failed')->assertSee('>PHP 4,000.00<', false)
+            ->assertSee('Average top-up: PHP 200.00')->assertSee('8,000')->assertSee('2 top-ups')->assertDontSee('Expired')->assertDontSee('>Completed</td>', false);
+    }
+
+    public function test_top_up_statistics_count_completed_money_only(): void
+    {
+        $this->topUps([]);
+        $page = fn () => $this->actingAs($this->admin())->get('/view-topup-stats')->assertOk();
+        $page()->assertSee('0 completed, 0 pending, 0 failed')->assertSee('Average top-up: PHP 0.00')->assertSee('No data available.');
+        $this->get('/view-topup-reports')->assertOk()->assertSee('No top-ups found');
+
+        $first = now()->subDays(29)->startOfDay();
+        $this->topUps([['completed', 100, $first], ['completed', 900, $first->copy()->subSecond()], ['success', 50, now()->startOfDay()],
+            ['completed', 25], ['pending', 1000], ['failed', 2000, null, 'paypal'], ['expired', 500]]);
+        $data = $page()->assertSee('4 completed, 1 pending, 2 failed')->assertSee('>PHP 1,075.00<', false)->assertSee('Average top-up: PHP 268.75')
+            ->assertSee('PHP 75.00')->original;
+
+        $this->assertCount(30, $data['days']);
+        $this->assertSame([$first->format('M j') => 100.0, now()->format('M j') => 75.0], $data['days']->filter()->all());
+        $this->assertEquals(['GCash' => 6, 'PayPal' => 1], $data['methods']->all());
+        $this->assertEquals(['Completed' => 4, 'Pending' => 1, 'Failed' => 2], $data['statuses']->all());
     }
 }
