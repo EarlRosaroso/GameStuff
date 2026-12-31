@@ -66,6 +66,9 @@
                         <p class="muted" id="pictureHint">Accepted: JPG, PNG, GIF (Max 5MB)</p>
                         <p class="form-errors" id="profile_pictureError" role="alert"></p>
                         <img id="picturePreview" alt="New image preview" hidden>
+                        @if ($profile?->profile_picture)
+                            <button type="button" class="btn risky" onclick="document.getElementById('removePictureModal').showModal()">Remove picture</button>
+                        @endif
                     </div>
                     <div>
                         <label class="filter-label" for="bio">Bio</label>
@@ -174,6 +177,18 @@
     </div>
 
     @if ($isOwner)
+        @if ($profile?->profile_picture)
+            <x-modal id="removePictureModal" title="Remove your profile picture?">
+                <p>This cannot be undone. Any unsaved changes to your profile will be lost.</p>
+                <form class="modal-buttons" method="POST" action="{{ route('user.profile.remove-picture') }}">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="modal-btn primary" data-busy="Removing..." autocomplete="off">Remove picture</button>
+                    <button type="button" class="modal-btn secondary" onclick="this.closest('dialog').close()">Cancel</button>
+                </form>
+            </x-modal>
+        @endif
+
         <script src="{{ asset('js/sign-in.js') }}"></script>
         <script>
             const picture = document.getElementById('profile_picture');

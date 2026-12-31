@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Profile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class ProfileController extends Controller
@@ -104,25 +105,24 @@ class ProfileController extends Controller
         return view('user.profile.profile', compact('user', 'profile'));
     }
 
-    // Add method to remove profile picture
-    public function removePicture(Request $request)
+    public function removePicture()
     {
         $user = auth()->user();
         $profile = $user->profile;
         
         if ($profile && $profile->profile_picture) {
-            // Delete file from storage
-            if (Storage::disk('public')->exists($profile->profile_picture)) {
-                Storage::disk('public')->delete($profile->profile_picture);
-            }
-            
-            // Remove from database
+            $path = $profile->profile_picture;
+
+            // Save first: a failed save must not leave the profile pointing at a deleted file
             $profile->profile_picture = null;
             $profile->save();
-            
-            return redirect()->route('user.profile')->with('status', 'Profile picture removed successfully.');
+            if (!Storage::disk('public')->delete($path)) {
+                Log::error('A removed profile picture is still on the disk', ['path' => $path]);
+            }
+
+            return redirect()->route('user.profile')->with('status', 'Your profile picture was removed.');
         }
         
-        return redirect()->route('user.profile')->withErrors(['error' => 'No profile picture to remove.']);
+        return redirect()->route('user.profile')->withErrors(['error' => 'You have no profile picture to remove.']);
     }
 }
