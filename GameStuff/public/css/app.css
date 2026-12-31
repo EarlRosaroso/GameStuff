@@ -744,8 +744,8 @@ dialog.modal:not([open]) {
     margin-bottom: 16px;
 }
 
-/* A second list on the page */
-:is(.panel, .listing-section > *) + .listing-header {
+/* A second list on the page, also after the script of a form */
+:is(.panel, .listing-section > *, script) + .listing-header {
     margin-top: 28px;
 }
 

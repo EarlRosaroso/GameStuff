@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|\/admin\/reports|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|(\/admin)?\/reports|#|{{.*}})$/, name);
   }
 }
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -107,9 +107,10 @@ for (const name of ['components/header-script']) {
       { type: 'auction_won', item_id: 5, created_at: 'x' },
       { type: 'auction_bid', appid: 730, classid: '1', instanceid: '2', steam_asset_id: '3', created_at: 'x' },
       { type: 'user_report', report_link: 'javascript:alert(1)', created_at: 'x' },
+      { type: 'report_closed', message: 'closed', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports']);
   });
 }
 
@@ -571,8 +572,8 @@ test('profile: the picture check, the preview and Cancel', () => {
 });
 
 function reportPage() {
-  const dialog = { ...element(), dataset: {}, shown: 0 };
-  const page = signInPage(scripts('components/report-form'), { type: /./, description: /./, image: /./ }, { reportSent: dialog });
+  const dialog = { ...element(), dataset: { next: '/reports' }, shown: 0 };
+  const page = signInPage(scripts('components/report-form'), { type: /./, description: /./, image: /^/ }, { reportSent: dialog });
   const { context, form, image } = page;
   dialog.showModal = () => { dialog.shown++; image.blur(); }; // it takes the focus
   image.accept = 'image/jpeg,image/png,image/gif';
@@ -607,7 +608,7 @@ test('report: every field is checked before sending, and Reset clears the messag
   const { form, type, choose, errors, requests } = page;
   const { type: kind, description, image } = form.elements;
   assert.deepStrictEqual(await page.send(), [false, 'Verify']);
-  assert.deepStrictEqual([errors(), kind.focused, description.focused], [['Wrong type', 'Wrong description', 'Wrong image'], true, undefined]);
+  assert.deepStrictEqual([errors(), kind.focused, description.focused], [['Wrong type', 'Wrong description', ''], true, undefined]);
 
   page.fill();
   type('  \n', description);
@@ -620,7 +621,7 @@ test('report: every field is checked before sending, and Reset clears the messag
   await page.send();
   assert.ok(image.focused);
   assert.strictEqual(choose('image/png', 2 * 1024 * 1024 + 1), 'The image is larger than 2 MB. Please select a smaller one');
-  assert.strictEqual(choose(null), 'Wrong image');
+  assert.strictEqual(choose(null), '');
   assert.strictEqual(choose('image/gif'), '');
   assert.deepStrictEqual(requests, []);
 
@@ -634,6 +635,7 @@ test('report: sending, also when it fails', async () => {
   const { form, dialog, context, errors } = page;
   const get = context.document.getElementById;
   page.fill();
+  page.choose(null); // the image is optional
   const failures = [
     [() => [419, '{"message":"CSRF token mismatch."}'], 'Your session has expired. Copy your text, reload the page and try again.'],
     [() => [500, '<html>'], 'Please try again.'],
@@ -655,11 +657,9 @@ test('report: sending, also when it fails', async () => {
   assert.deepStrictEqual([dialog.shown, get('reportMessage').textContent, get('reportMessage').innerHTML], [1, HOSTILE[0], '']);
   assert.deepStrictEqual([form.elements.description.value, errors()], ['', ['', '', '']]);
 
+  assert.ok(!('href' in context.location));
   dialog.close();
-  assert.ok(!('href' in context.location)); // the general page stays
-  dialog.dataset.next = '/user/dashboard';
-  dialog.close();
-  assert.strictEqual(context.location.href, '/user/dashboard');
+  assert.strictEqual(context.location.href, '/reports');
 });
 
 test('seller-rating: a rating is sent once and the new average is shown', async () => {

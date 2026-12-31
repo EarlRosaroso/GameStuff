@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Notification;
 use App\Mail\AdminReportResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use App\Services\ChatServer;
 use Illuminate\Support\Facades\Storage;
@@ -15,18 +16,12 @@ use Illuminate\Validation\Rule;
 class ReportController extends Controller
 {
     /**
-     * Show all reports (admins see all, users only their own)
+     * Show the report form and the user's own reports, also for admins
      */
     public function index()
     {
-        $query = Report::with(['user', 'reportedUser'])->latest();
-
-        // Non-admins only see their own reports
-        if (!(auth()->user()->is_admin ?? false)) {
-            $query->where('user_id', auth()->id());
-        }
-
-        $reports = $query->get();
+        $reports = Report::with('reportedUser')->where('user_id', auth()->id())
+            ->latest()->latest('id')->paginate(20);
 
         // Separate view for general reports
         return view('user.create-reports-gen', compact('reports'));
@@ -192,15 +187,33 @@ class ReportController extends Controller
 
     public function resolve($id)
     {
-        $report = Report::findOrFail($id);
+        $closed = DB::transaction(function () use ($id) {
+            $report = Report::lockForUpdate()->findOrFail($id); // two clicks at once must not notify twice
+
+            if ($report->status == 1) {
+                return false;
+            }
+
+            $report->status = 1;
+            $report->save();
+
+            Notification::create([
+                'user_id' => $report->user_id,
+                'type' => 'report_closed',
+                'data' => [
+                    'report_id' => $report->id,
+                    'message' => "Your report #{$report->id} (" . Report::typeLabel($report->type) . ') was closed.',
+                ],
+                'is_read' => false,
+            ]);
+
+            return true;
+        });
 
         // Block if already resolved
-        if ($report->status == 1) {
+        if (!$closed) {
             return redirect()->back()->with('error', 'Report is already resolved.');
         }
-
-        $report->status = 1;
-        $report->save();
 
         return redirect()->back()->with('success', 'Report marked as resolved.');
     }

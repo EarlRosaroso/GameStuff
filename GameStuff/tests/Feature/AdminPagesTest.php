@@ -51,8 +51,8 @@ class AdminPagesTest extends CoinTestCase
         foreach (['cheating' => 0, 'inappropriate_content' => 1] as $type => $status) {
             Report::create(['user_id' => $user->id, 'reported_user_id' => $other->id, 'type' => $type, 'description' => 'x', 'status' => $status]);
         }
-        $html = $this->actingAs($this->admin())->get('/admin/reports')->assertSee('<option value="cheating">Cheating</option>', false)
-            ->assertSee('<option value="inappropriate_content">Inappropriate content</option>', false)->getContent();
+        $html = $this->actingAs($this->admin())->get('/admin/reports')->assertSee('<option value="cheating">Cheating / Exploits</option>', false)
+            ->assertSee('<option value="inappropriate_content">Inappropriate Content</option>', false)->getContent();
 
         preg_match_all('/<tr data-type="(cheating|inappropriate_content)" data-status="(\w+)">.*?<\/tr>/s', $html, $rows);
         $this->assertEqualsCanonicalizing(['open', 'closed'], $rows[2]);

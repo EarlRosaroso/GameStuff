@@ -67,6 +67,7 @@
                     'auction_end', 'auction_end_seller' => ['Auction ended', route('user.auction-history'), $clock],
                     'auction_purchase' => ['Auction purchase', route('user.auction-history'), $bag],
                     'user_report' => ['User report', route('admin.reports'), 'M6 21V4h12l-3 4 3 4H6'],
+                    'report_closed' => ['Report closed', route('reports.index'), 'M6 21V4h12l-3 4 3 4H6'],
                     default => [Str::ucfirst(str_replace('_', ' ', $n->type)), '#', $bell],
                 };
             @endphp

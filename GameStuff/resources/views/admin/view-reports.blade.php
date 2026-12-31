@@ -1,6 +1,5 @@
 @php
     $open = $reports->where('status', 0)->count();
-    $typeLabel = fn ($type) => Str::limit(Str::ucfirst(str_replace('_', ' ', $type)), 40);
 @endphp
 
 <x-layout title="User reports - GameStuff">
@@ -37,7 +36,7 @@
                 <select class="filter-select" id="type" autocomplete="off">
                     <option value="">All</option>
                     @foreach ($reports->pluck('type')->unique()->sort() as $type)
-                        <option value="{{ $type }}">{{ $typeLabel($type) }}</option>
+                        <option value="{{ $type }}">{{ \App\Models\Report::typeLabel($type) }}</option>
                     @endforeach
                 </select>
             </div>
@@ -61,7 +60,7 @@
                 @foreach ($reports as $report)
                     <tr data-type="{{ $report->type }}" data-status="{{ $report->status ? 'closed' : 'open' }}">
                         <td data-label="ID">#{{ $report->id }}</td>
-                        <td data-label="Type">{{ $typeLabel($report->type) }}</td>
+                        <td data-label="Type">{{ \App\Models\Report::typeLabel($report->type) }}</td>
                         <td data-label="Sent by">
                             <div><strong>{{ $report->user?->username ?? 'Unknown' }}</strong> <span class="muted">#{{ $report->user_id }}</span></div>
                         </td>
