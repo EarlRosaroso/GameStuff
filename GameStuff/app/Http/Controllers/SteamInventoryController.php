@@ -92,7 +92,8 @@ public function show(Request $request)
             }
 
         } catch (\Exception $e) {
-            $errors[] = "Error fetching App ID {$appId}: " . $e->getMessage();
+            report($e);
+            $errors[] = "Error fetching App ID {$appId}.";
         }
     }
 
@@ -222,7 +223,7 @@ public function show(Request $request)
 
         return view('user.view-item', [
             'item' => $item, // ✅ full model with id, relations, etc.
-            'gameName' => $games[$item->appid] ?? 'Unknown Game',
+            'gameName' => $games[$item->appid] ?? 'Unknown game',
             'imgUrl' => $item->icon_url ?? $item->full_icon_url ?? '',
             'message' => null,
         ]);

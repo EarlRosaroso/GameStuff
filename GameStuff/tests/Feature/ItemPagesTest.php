@@ -66,7 +66,7 @@ class ItemPagesTest extends CoinTestCase
         $item->update(['bot_status' => 'delivered']);
         foreach ([null, $this->user(2000)] as $visitor) {
             $this->page($this->itemUrl(), $visitor)
-                ->assertSee('Item Sold')
+                ->assertSee('Item sold')
                 ->assertSee('id="exitCountdown"', false)
                 ->assertDontSee('id="buyForm"', false);
         }
@@ -143,7 +143,7 @@ class ItemPagesTest extends CoinTestCase
     {
         foreach ([null, $this->user(100)] as $visitor) {
             $this->page('/item/730/9/9/9', $visitor, false)
-                ->assertSee('Item Not Found')
+                ->assertSee('Item not found')
                 ->assertDontSee('id="buyForm"', false)
                 ->assertDontSee('item:join')
                 ->assertDontSee('socket.io');
@@ -271,7 +271,7 @@ class ItemPagesTest extends CoinTestCase
         $neutral = fn ($visitor) => $this->page($url, $visitor)
             ->assertSee('href="' . route('auction.show', $auction->id) . '"', false)
             ->assertDontSee('You won this auction')
-            ->assertDontSee('Auction Won')
+            ->assertDontSee('Auction won: ')
             ->assertDontSee('auction-won-receiveForm');
 
         $neutral($winner); // still running
@@ -319,7 +319,7 @@ class ItemPagesTest extends CoinTestCase
 
         $page = $this->get($url)->assertOk()->assertSee('css/app.css')->assertDontSee('<style', false);
 
-        return $withItem && !str_contains($page->getContent(), 'Item Sold') ? $page->assertSee('<dd>Counter-Strike 2</dd>', false) : $page;
+        return $withItem && !str_contains($page->getContent(), 'Item sold') ? $page->assertSee('<dd>Counter-Strike 2</dd>', false) : $page;
     }
 
     private function rate(User $rater, User $seller, int $rating): TestResponse

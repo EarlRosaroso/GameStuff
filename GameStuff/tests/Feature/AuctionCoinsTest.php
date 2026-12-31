@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuctionBid;
 use App\Models\AuctionItem;
 use App\Models\AuctionTransaction;
 use App\Models\Notification;
@@ -102,6 +103,21 @@ class AuctionCoinsTest extends CoinTestCase
 
         $this->assertCoins($a, 100, 500);
         $this->assertCoins($b, 80, 20); // the refused bid released nothing
+    }
+
+    public function test_a_bid_error_is_shown_only_if_it_is_written_for_users(): void
+    {
+        [$bidder, $item] = [$this->user(100), $this->auction($this->user())];
+        $refused = fn ($amount, $message) => $this->bid($bidder, $item, $amount)->assertStatus(422)
+            ->assertExactJson(['success' => false, 'message' => $message]);
+
+        $refused(10, 'Bid must be higher than the current bid.');
+        $refused(101, 'Insufficient GSCoins.');
+        $refused('x', 'The amount field must be an integer.');
+
+        AuctionBid::creating(fn () => throw new \Exception('SQLSTATE secret'));
+        $refused(50, 'Your bid could not be placed. Please try again later.');
+        $this->assertCoins($bidder, 100, 0);
     }
 
     public function test_inactive_auctions_reject_bids(): void

@@ -904,14 +904,14 @@ test('market: a game banner sets the game of the market filter, a second click s
   const state = () => [cards.map((item) => item.style.display !== 'none'), banners.map((banner) => banner.pressed), allGames.hidden, title.textContent];
 
   context.showGame('730');
-  assert.deepStrictEqual(state(), [[true, false, true], [true, false], false, 'Market Items (2 of 3)']);
+  assert.deepStrictEqual(state(), [[true, false, true], [true, false], false, 'Market items (2 of 3)']);
   context.showGame('570');
-  assert.deepStrictEqual(state(), [[false, true, false], [false, true], false, 'Market Items (1 of 3)']);
+  assert.deepStrictEqual(state(), [[false, true, false], [false, true], false, 'Market items (1 of 3)']);
   context.showGame('570');
-  assert.deepStrictEqual(state(), [[true, true, true], [false, false], true, 'Market Items']);
+  assert.deepStrictEqual(state(), [[true, true, true], [false, false], true, 'Market items']);
   elements.marketPriceRange.value = '15-40'; // the banner keeps the other filters
   context.showGame('730');
-  assert.deepStrictEqual(state(), [[false, false, true], [true, false], false, 'Market Items (1 of 3)']);
+  assert.deepStrictEqual(state(), [[false, false, true], [true, false], false, 'Market items (1 of 3)']);
   context.showGame('all');
   assert.deepStrictEqual(state()[0], [false, true, true]);
   assert.deepStrictEqual([...new Set(context.opened)], ['#listed']);
@@ -1174,10 +1174,10 @@ test('view-auction: a bid that reaches the buyout price is sent only after confi
     modal.close(); // Cancel, Escape and a click outside
     assert.deepStrictEqual([page.requests, input.value], [[], String(amount)]);
 
-    page.reply = () => ({ success: false, message: 'Insufficient GS Coins.' });
+    page.reply = () => ({ success: false, message: 'Insufficient GSCoins.' });
     await page.submit();
     await page.submit('auction-buyoutBtn');
-    assert.deepStrictEqual([page.requests, modal.open, input.value, page.status()], [[80], false, String(amount), 'Insufficient GS Coins.']);
+    assert.deepStrictEqual([page.requests, modal.open, input.value, page.status()], [[80], false, String(amount), 'Insufficient GSCoins.']);
 
     page.reply = () => ({ success: true, amount: 80, closed: true });
     await page.submit(); // asks again

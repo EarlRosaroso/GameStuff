@@ -64,8 +64,8 @@ class CashOutController extends Controller
         ], [
             'gcash_number.required' => 'Please enter your GCash number.',
             'gcash_number.regex'    => 'Enter a valid GCash number (09XXXXXXXXX or +639XXXXXXXXX).',
-            'amount.required'       => 'Please select a cashout amount.',
-            'amount.in'             => 'Invalid cashout amount selected.',
+            'amount.required'       => 'Please select a cash-out amount.',
+            'amount.in'             => 'Invalid cash-out amount selected.',
         ]);
 
         try {
@@ -82,12 +82,12 @@ class CashOutController extends Controller
                     ->exists();
 
                 if ($existing) {
-                    return 'You already have a pending cashout request. Please wait for it to be processed.';
+                    return 'You already have a pending cash-out request. Please wait for it to be processed.';
                 }
 
                 // Check if user has enough GS Coins
                 if (!$user->hasSufficientCoins($request->amount)) {
-                    return 'Insufficient GS Coins for this cashout.';
+                    return 'Insufficient GSCoins for this cash-out.';
                 }
 
                 // Deduct from available coins and lock them
@@ -119,14 +119,14 @@ class CashOutController extends Controller
                 }
             });
         } catch (\Exception $e) {
-            $error = 'Something went wrong while processing your cashout. Please try again.';
+            $error = 'Something went wrong while processing your cash-out. Please try again.';
         }
 
         if ($error) {
             return back()->withErrors(['error' => $error]);
         }
 
-        return redirect()->back()->with('success', 'Cashout request submitted successfully!');
+        return redirect()->back()->with('success', 'Cash-out request submitted successfully!');
     }
     /**
      * Update a cashout request status (admin only)
@@ -159,13 +159,13 @@ class CashOutController extends Controller
             }
 
             if ($request->status === 'pending') {
-                return ['success', "Cashout request #{$id} status updated."];
+                return ['success', "Cash-out request #{$id} status updated."];
             }
 
             $user = User::lockForUpdate()->findOrFail($cashout->user_id);
 
             if ($user->locked_gscoins < $cashout->amount) {
-                return ['error', "Locked GS Coins mismatch. Cannot process request #{$id}."];
+                return ['error', "Locked GSCoins mismatch. Cannot process request #{$id}."];
             }
 
             $cashout->update(['status' => $request->status] + $decision);
@@ -187,13 +187,13 @@ class CashOutController extends Controller
                 // Deduct locked GS Coins permanently since payout succeeded
                 $user->decrement('locked_gscoins', $cashout->amount);
 
-                return ['success', "Cashout request #{$id} has been approved and marked as completed."];
+                return ['success', "Cash-out request #{$id} has been approved and marked as completed."];
             }
 
             // Return locked coins to spendable GS Coins
             $user->releaseCoins($cashout->amount);
 
-            return ['success', "Cashout request #{$id} has been rejected and GS Coins refunded."];
+            return ['success', "Cash-out request #{$id} has been rejected and the GSCoins were returned."];
         });
 
         return redirect()->back()->with($type, $message);

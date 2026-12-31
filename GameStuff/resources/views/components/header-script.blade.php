@@ -92,7 +92,7 @@
 
                     content = `
                         <a href="${link}" class="notif-link" data-user="${getId('from_user_id')}" data-type="message">
-                            <div class="notification-type message">MESSAGE • NEW</div>
+                            <div class="notification-type message">Message • New</div>
                             <div class="notification-content">
                                 ${username}: "${message}"
                             </div>
@@ -107,7 +107,7 @@
 
                     content = `
                         <a href="/market/history" class="notif-link" data-type="purchase">
-                            <div class="notification-type purchase">PURCHASE • NEW</div>
+                            <div class="notification-type purchase">Purchase • New</div>
                             <div class="notification-content">
                                 ${message}
                             </div>
@@ -125,7 +125,7 @@
 
                     content = `
                         <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_bid">
-                            <div class="notification-type auction_bid">AUCTION BID • NEW</div>
+                            <div class="notification-type auction_bid">Auction bid • New</div>
                             <div class="notification-content">
                                 ${bidder} placed a bid of ${amount} GSCoins on "${item}".
                             </div>
@@ -144,7 +144,7 @@
 
                     content = `
                         <a href="/auction-item/${appid}/${classid}/${instanceid}/${assetid}" class="notif-link" data-type="auction_outbid">
-                            <div class="notification-type auction_outbid">OUTBID • NEW</div>
+                            <div class="notification-type auction_outbid">Outbid • New</div>
                             <div class="notification-content">
                                 You were outbid on "${item}". Previous bid: ${prevAmount} GSCoins. New bid: ${newBidder} with ${newAmount} GSCoins.
                             </div>
@@ -159,7 +159,7 @@
 
                     content = `
                         <a href="/auction/${itemId}" class="notif-link" data-type="auction_closed">
-                            <div class="notification-type auction_closed">AUCTION CLOSED • NEW</div>
+                            <div class="notification-type auction_closed">Auction closed • New</div>
                             <div class="notification-content">
                                 Your auction "${item}" was won by ${winner} for ${amount} GSCoins.
                             </div>
@@ -174,7 +174,7 @@
 
                     content = `
                         <a href="/auction/${itemId}/receive" class="notif-link" data-type="auction_won">
-                            <div class="notification-type auction_won">AUCTION WON • NEW</div>
+                            <div class="notification-type auction_won">Auction won • New</div>
                             <div class="notification-content">
                                 You won the auction "${item}" from ${seller} for ${amount} GSCoins.
                             </div>
@@ -189,7 +189,7 @@
 
                     content = `
                         <a href="/auction/${itemId}" class="notif-link" data-type="auction_lost">
-                            <div class="notification-type auction_lost">AUCTION LOST • NEW</div>
+                            <div class="notification-type auction_lost">Auction lost • New</div>
                             <div class="notification-content">
                                 You lost the auction "${item}". Final winning bid: ${amount} GSCoins by ${winner}.
                             </div>
@@ -204,7 +204,7 @@
 
                     content = `
                         <a href="/auction/${itemId}" class="notif-link" data-type="auction_end">
-                            <div class="notification-type auction_end">AUCTION ENDED • NEW</div>
+                            <div class="notification-type auction_end">Auction ended • New</div>
                             <div class="notification-content">
                                 Auction for "${item}" has ended. Winner: ${winner} (${amount} GSCoins).
                             </div>
@@ -219,7 +219,7 @@
 
                     content = `
                         <a href="/auction/${itemId}" class="notif-link" data-type="auction_end_seller">
-                            <div class="notification-type auction_end_seller">AUCTION ENDED • NEW</div>
+                            <div class="notification-type auction_end_seller">Auction ended • New</div>
                             <div class="notification-content">
                                 Auction for "${item}" has ended. Winner: ${winner} (${amount} GSCoins).
                             </div>
@@ -234,7 +234,7 @@
 
                     content = `
                         <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_purchase">
-                            <div class="notification-type auction_purchase">AUCTION PURCHASED • NEW</div>
+                            <div class="notification-type auction_purchase">Auction purchased • New</div>
                             <div class="notification-content">
                                 ${message}
                             </div>
@@ -244,7 +244,7 @@
                 } else if (n.type === 'auction_cancelled') {
                     content = `
                         <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_cancelled">
-                            <div class="notification-type auction_cancelled">AUCTION TAKEN DOWN • NEW</div>
+                            <div class="notification-type auction_cancelled">Auction taken down • New</div>
                             <div class="notification-content">
                                 ${getValue('message')}
                             </div>
@@ -254,7 +254,7 @@
                 } else if (n.type === 'listing_taken_down') {
                     content = `
                         <a href="${n.listing === 'auction' ? '/user/auction-listings' : '/market-listings'}" class="notif-link" data-type="listing_taken_down">
-                            <div class="notification-type listing_taken_down">LISTING TAKEN DOWN • NEW</div>
+                            <div class="notification-type listing_taken_down">Listing taken down • New</div>
                             <div class="notification-content">
                                 ${getValue('message')}
                             </div>
@@ -264,7 +264,7 @@
                 } else if (n.type === 'user_report') {
                     content = `
                         <a href="/admin/reports" class="notif-link" data-type="user_report">
-                            <div class="notification-type user_report">USER REPORT • NEW</div>
+                            <div class="notification-type user_report">User report • New</div>
                             <div class="notification-content">
                                 <strong>Report #${getValue('report_id')}</strong><br>
                                 ${getValue('reporter_name')} (UID ${getValue('reporter_id')}) - ${getValue('report_type')}
@@ -275,7 +275,7 @@
                 } else if (n.type === 'report_closed') {
                     content = `
                         <a href="/reports" class="notif-link" data-type="report_closed">
-                            <div class="notification-type report_closed">REPORT CLOSED • NEW</div>
+                            <div class="notification-type report_closed">Report closed • New</div>
                             <div class="notification-content">
                                 ${getValue('message')}
                             </div>
@@ -285,7 +285,7 @@
                 } else if (n.type === 'cashout') {
                     content = `
                         <a href="/cashout/history" class="notif-link" data-type="cashout">
-                            <div class="notification-type cashout">CASH-OUT • NEW</div>
+                            <div class="notification-type cashout">Cash-out • New</div>
                             <div class="notification-content">
                                 ${getValue('message')}
                             </div>
@@ -295,7 +295,7 @@
                 } else if (n.type === 'cashout_request') {
                     content = `
                         <a href="/admin/cashouts" class="notif-link" data-type="cashout_request">
-                            <div class="notification-type cashout_request">CASH-OUT REQUEST • NEW</div>
+                            <div class="notification-type cashout_request">Cash-out request • New</div>
                             <div class="notification-content">
                                 ${getValue('message')}
                             </div>
@@ -307,7 +307,7 @@
 
                     content = `
                         <a href="#" class="notif-link" data-type="system">
-                            <div class="notification-type system">SYSTEM • ANNOUNCEMENT</div>
+                            <div class="notification-type system">System • Announcement</div>
                             <div class="notification-content">
                                 ${message}
                             </div>
@@ -318,7 +318,7 @@
                     const message = getValue('message', 'Notification');
                     content = `
                         <div>
-                            <div class="notification-type">NOTIFICATION • NEW</div>
+                            <div class="notification-type">Notification • New</div>
                             <div class="notification-content">
                                 ${message}
                             </div>

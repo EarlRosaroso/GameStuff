@@ -3,7 +3,7 @@
     $delivered = $item->bot_status === 'delivered';
 @endphp
 
-<x-layout :title="($won ? 'Auction Won: ' : 'Auction: ') . $item->name . ' - GameStuff'">
+<x-layout :title="($won ? 'Auction won: ' : 'Auction: ') . $item->name . ' - GameStuff'">
     <x-item-details :item="$item" :game="$gameName">
         @if ($won)
             <p class="notice">Congratulations! You won this auction.</p>

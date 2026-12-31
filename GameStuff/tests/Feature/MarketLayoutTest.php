@@ -98,6 +98,16 @@ class MarketLayoutTest extends CoinTestCase
         $this->assertSame(['First', 'Second'], $names[1]);
     }
 
+    public function test_the_guest_home_has_a_description_and_a_preview_image_for_shared_links(): void
+    {
+        $this->get('/')->assertOk()
+            ->assertSee('<title>CS2 and Dota 2 marketplace - GameStuff</title>', false)
+            ->assertSee('<meta name="description" content="Buy, sell and bid on ', false)
+            ->assertSee('<meta property="og:image" content="' . url('/preview.png') . '">', false);
+
+        $this->assertSame([1200, 630], array_slice(getimagesize(public_path('preview.png')), 0, 2));
+    }
+
     public function test_the_guest_home_shows_the_most_expensive_item_with_a_picture(): void
     {
         foreach (['cheap' => 10, 'dear' => 90, '' => 500] as $icon => $price) {

@@ -51,7 +51,7 @@ class RegisterController extends Controller
         try {
             Mail::raw("Your GameStuff verification code is: $code", function($message) use ($validated) {
                 $message->to($validated['email'])
-                        ->subject('GameStuff Account Verification Code');
+                        ->subject('GameStuff account verification code');
             });
         } catch (\Exception $e) {
             session()->forget('pending_user');
@@ -94,7 +94,7 @@ class RegisterController extends Controller
             // send code directly via Gmail
             Mail::raw("Your GameStuff verification code is: $code", function($message) use ($pending) {
                 $message->to($pending['email'])
-                        ->subject('GameStuff Account Verification Code');
+                        ->subject('GameStuff account verification code');
             });
         } catch (\Exception $e) {
             return back()->withErrors(['email' => 'Failed to resend verification email.']);

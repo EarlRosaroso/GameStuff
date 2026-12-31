@@ -72,8 +72,10 @@ class ProfileController extends Controller
                 $profile->profile_picture = $path;
                 
             } catch (\Exception $e) {
+                report($e);
+
                 return redirect()->back()->withErrors([
-                    'profile_picture' => 'Failed to upload image: ' . $e->getMessage()
+                    'profile_picture' => 'The picture could not be uploaded. Please try again.'
                 ]);
             }
         }

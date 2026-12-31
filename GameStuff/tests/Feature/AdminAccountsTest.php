@@ -37,6 +37,31 @@ class AdminAccountsTest extends CoinTestCase
         $this->assertEquals([0, 0], [$first->fresh()->is_muted, $second->fresh()->is_muted]);
     }
 
+    public function test_ban_emails_say_what_changed_until_when_and_why(): void
+    {
+        $this->travelTo('2027-01-02 15:00:00');
+        $user = $this->user();
+        $admin = $this->actingAs($this->admin());
+        $types = ['mute', 'trade'];
+
+        $admin->post(route('admin.accounts.applyBan', $user), ['ban_types' => $types,
+            'mute_duration' => 3, 'mute_reason' => 'Impersonation', 'trade_duration' => 0, 'trade_reason' => 'Abuse']);
+        $admin->post(route('admin.accounts.reverseBan', $user), ['reverse_types' => $types]);
+        $user->update(['is_muted' => true, 'mute_reason' => null, 'mute_ends_at' => now(),
+            'trade_disabled' => true, 'trade_ban_reason' => 'Abuse', 'trade_ban_ends_at' => now()]);
+        $this->artisan('app:unban-expired-users')->assertSuccessful();
+
+        $this->assertSame([
+            ['Your GameStuff account was muted or banned from trading',
+                "You are muted until Jan 5, 2027 3:00 PM. Reason: Impersonation.\n\nYou are banned from trading permanently. Reason: Abuse."],
+            ['A ban on your GameStuff account was lifted', "You can chat again. An admin lifted your mute. The reason for the mute was: Impersonation.\n\n"
+                . 'You can trade again. An admin lifted your trade ban. The reason for the ban was: Abuse.'],
+            ['You can chat again on GameStuff', 'You can chat again. Your mute has ended. The reason for the mute was: not given.'],
+            ['You can trade again on GameStuff', 'You can trade again. Your trade ban has ended. The reason for the ban was: Abuse.'],
+        ], Mail::mailer()->getSymfonyTransport()->messages()->map->getOriginalMessage()
+            ->map(fn ($mail) => [$mail->getSubject(), $mail->getTextBody()])->all());
+    }
+
     public function test_only_expired_bans_are_lifted_every_five_minutes(): void
     {
         $bans = fn (User $user) => [(bool) $user->fresh()->is_muted, (bool) $user->fresh()->trade_disabled];

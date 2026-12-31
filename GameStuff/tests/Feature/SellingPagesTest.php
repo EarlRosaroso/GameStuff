@@ -168,7 +168,7 @@ class SellingPagesTest extends CoinTestCase
 
             $html = $this->page($url, $user)
                 ->assertSeeInOrder(['Purchased items', '2,000 GSCoins spent', 'Sold items', '300 GSCoins earned', 'Net loss', '1,700', '15.0%'])
-                ->assertDontSee('Unknown Game')
+                ->assertDontSee('Unknown game')
                 ->assertDontSee('Game Counter-Strike')
                 ->assertSee('chart.js@4.4.9/', false)
                 ->getContent();

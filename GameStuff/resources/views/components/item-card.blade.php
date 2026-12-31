@@ -17,7 +17,7 @@
         $hasBid = (bool) $item->highest_bidder_id; // current_bid starts out as the starting bid
         $bidLabel = $hasBid ? 'Current bid' : 'Starting bid';
         $bid = number_format($hasBid ? $item->current_bid : $item->starting_bid);
-        $game = [570 => 'Dota 2', 730 => 'Counter-Strike 2'][$item->appid] ?? 'Unknown Game';
+        $game = [570 => 'Dota 2', 730 => 'Counter-Strike 2'][$item->appid] ?? 'Unknown game';
     @endphp
     @if ($large)
         <x-rarity-tile :item="$item" tag="article" class="feature">
@@ -58,7 +58,7 @@
     <a href="{{ $url }}" class="item-link" @if ($needsLogin) onclick="showGuestLoginModal(); return false" @endif>
         <x-rarity-tile :item="$item" class="item-tile">
             <x-steam-image :item="$item" />
-            <span class="tag">{{ [570 => 'Dota 2', 730 => 'CS2'][$item->appid] ?? 'Unknown Game' }}</span>
+            <span class="tag">{{ [570 => 'Dota 2', 730 => 'CS2'][$item->appid] ?? 'Unknown game' }}</span>
         </x-rarity-tile>
         <h3 class="item-name">{{ $item->name }}</h3>
     </a>

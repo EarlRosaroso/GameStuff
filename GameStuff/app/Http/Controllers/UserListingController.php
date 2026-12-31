@@ -245,7 +245,7 @@ class UserListingController extends Controller
 
             // ✅ Must have no bidders
             if ($item->highest_bidder_id !== null) {
-                return back()->with('error', 'This item already has a bidder — cannot relist.');
+                return back()->with('error', 'This item already has a bidder and cannot be relisted.');
             }
 
             // ✅ Must not be processing

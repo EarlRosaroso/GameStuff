@@ -1,4 +1,18 @@
-<x-layout title="GameStuff - Gaming Marketplace" search>
+<x-layout title="CS2 and Dota 2 marketplace - GameStuff" search>
+    <x-slot:head>
+        @php $description = 'Buy, sell and bid on Counter-Strike 2 and Dota 2 items with GSCoins. 1 GSCoin is 1 peso, and you can top up and cash out with GCash.'; @endphp
+        <meta name="description" content="{{ $description }}">
+        <meta property="og:title" content="CS2 and Dota 2 marketplace - GameStuff">
+        <meta property="og:description" content="{{ $description }}">
+        <meta property="og:type" content="website">
+        <meta property="og:url" content="{{ route('home') }}">
+        <meta property="og:image" content="{{ asset('preview.png') }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="GameStuff: buy, sell and bid on CS2 and Dota 2 items">
+        <meta name="twitter:card" content="summary_large_image">
+    </x-slot:head>
+
     @if (session('error'))
         <p class="notice error" role="alert">{{ session('error') }}</p>
     @endif
@@ -9,8 +23,8 @@
     @endphp
     <div class="ending-soon">
         <section class="feature welcome">
-            <h1>Discover gaming treasures</h1>
-            <p>Trade, collect, and upgrade your gaming inventory</p>
+            <h1>Buy and sell CS2 and Dota 2 items</h1>
+            <p>Buy at a fixed price or bid in an auction. You pay with GSCoins.</p>
             @if ($pictured)
                 <x-steam-image :item="$pictured" />
             @endif
@@ -21,7 +35,7 @@
             <div class="stats-bar">
                 <span><strong>{{ number_format($ListedItems->count() + $AuctionItems->count()) }}</strong> items available</span>
                 <span><strong>2</strong> supported games</span>
-                <span><strong>Secure</strong> trading</span>
+                <span><strong>1 peso</strong> per GSCoin</span>
             </div>
         </section>
         @foreach ($endingSoon as $item)
@@ -30,7 +44,7 @@
     </div>
 
     <div class="listing-header" id="items">
-        <h2 class="section-title">Featured Items</h2>
+        <h2 class="section-title">Listed items</h2>
         <button type="button" class="filter-modal-btn" id="filterModalBtn">Filter and sort</button>
     </div>
 
@@ -47,34 +61,34 @@
             <x-item-card :item="$item" />
         @empty
             <div class="empty-state">
-                <h3>No Items Available</h3>
+                <h3>No items available</h3>
                 <p>There are no items available at the moment. Check back later!</p>
             </div>
         @endforelse
     </div>
 
     <section class="guest-features">
-        <h2>Why join GameStuff?</h2>
+        <h2>How GameStuff works</h2>
         <div class="features-grid">
             <div class="panel">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h16l-1 11H5L4 9Zm4 0V7a4 4 0 0 1 8 0v2"/></svg>
                 <h3>Buy and sell items</h3>
-                <p class="muted">Trade in-game items securely with other players</p>
+                <p class="muted">Sell at a fixed price or start an auction. Items move through our Steam bots.</p>
             </div>
             <div class="panel">
                 <x-coin />
-                <h3>GSCoins system</h3>
-                <p class="muted">Use our secure currency for all transactions</p>
+                <h3>GSCoins</h3>
+                <p class="muted">1 GSCoin is 1 peso. Top up with GCash and cash out to GCash.</p>
             </div>
             <div class="panel">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>
-                <h3>Secure trading</h3>
-                <p class="muted">Protected transactions with trade lock system</p>
+                <h3>Coins on hold</h3>
+                <p class="muted">The seller gets the coins when the buyer accepts the Steam trade offer. If a fixed-price purchase fails, the coins go back to the buyer.</p>
             </div>
             <div class="panel">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6.5 9c0-4 2.5-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6m2 4c2.3.8 3.5 2.7 3.5 5.5"/></svg>
-                <h3>Community</h3>
-                <p class="muted">Join thousands of gamers in our marketplace</p>
+                <h3>Messages and ratings</h3>
+                <p class="muted">Message other users, and rate sellers after you buy from them.</p>
             </div>
         </div>
     </section>
@@ -86,7 +100,7 @@
             <div>
                 <label class="filter-label" for="game">Game</label>
                 <select class="filter-select" id="game">
-                    <option value="all">All Games</option>
+                    <option value="all">All games</option>
                     <option value="570">Dota 2</option>
                     <option value="730">Counter-Strike 2</option>
                 </select>
@@ -94,9 +108,9 @@
             <div>
                 <label class="filter-label" for="itemType">Item type</label>
                 <select class="filter-select" id="itemType">
-                    <option value="all">All Items</option>
-                    <option value="market">Market Items</option>
-                    <option value="auction">Auction Items</option>
+                    <option value="all">All items</option>
+                    <option value="market">Market items</option>
+                    <option value="auction">Auction items</option>
                 </select>
             </div>
             <div>
@@ -106,15 +120,15 @@
             <div>
                 <label class="filter-label" for="sortBy">Sort by</label>
                 <select class="filter-select" id="sortBy">
-                    <option value="newest">Newest First</option>
-                    <option value="price-low">Price: Low to High</option>
-                    <option value="price-high">Price: High to Low</option>
+                    <option value="newest">Newest first</option>
+                    <option value="price-low">Price: low to high</option>
+                    <option value="price-high">Price: high to low</option>
                     <option value="name">Name: A to Z</option>
                 </select>
             </div>
             <div class="modal-buttons">
-                <button type="button" class="apply-filters-btn" id="applyFilters" onclick="applyFilters()">Apply Filters</button>
-                <button type="button" class="apply-filters-btn secondary" id="resetFilters" onclick="resetFilters()">Reset Filters</button>
+                <button type="button" class="apply-filters-btn" id="applyFilters" onclick="applyFilters()">Apply filters</button>
+                <button type="button" class="apply-filters-btn secondary" id="resetFilters" onclick="resetFilters()">Reset filters</button>
             </div>
         </div>
     </div>
@@ -246,20 +260,20 @@
             const sectionTitle = document.querySelector('.section-title');
             const activeButton = document.querySelector('.nav-btn.active');
             
-            let filterText = 'Featured Items';
+            let filterText = 'Listed items';
             
             if (activeButton) {
                 const filterType = activeButton.getAttribute('data-filter');
                 const gameFilter = activeButton.getAttribute('data-game');
                 
-                if (filterType === 'market') filterText = 'Market Items';
-                else if (filterType === 'auction') filterText = 'Auction Items';
-                else if (gameFilter === '730') filterText = 'CS2 Items';
-                else if (gameFilter === '570') filterText = 'Dota 2 Items';
+                if (filterType === 'market') filterText = 'Market items';
+                else if (filterType === 'auction') filterText = 'Auction items';
+                else if (gameFilter === '730') filterText = 'CS2 items';
+                else if (gameFilter === '570') filterText = 'Dota 2 items';
             }
             
             if (visibleCount === 0) {
-                sectionTitle.textContent = `No ${filterText} Available`;
+                sectionTitle.textContent = 'No items match your filters';
             } else if (visibleCount === totalItems) {
                 sectionTitle.textContent = filterText;
             } else {

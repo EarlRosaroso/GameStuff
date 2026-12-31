@@ -98,7 +98,7 @@ class MarketController extends Controller
         return match($appid) {
             730 => 'Counter-Strike 2',
             570 => 'Dota 2',
-            default => 'Unknown Game', // fallback if other appids appear
+            default => 'Unknown game', // fallback if other appids appear
         };
     }
 

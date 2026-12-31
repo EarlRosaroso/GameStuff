@@ -22,7 +22,7 @@ class AuctionItemController extends Controller
         if ($user->trade_disabled) {
             return response()->json([
                 'success' => false,
-                'message' => 'You are trade-banned and cannot create auctions.',
+                'message' => 'You are trade banned and cannot create auctions.',
             ], 403);
         }
 
@@ -55,13 +55,13 @@ class AuctionItemController extends Controller
                 function($attribute, $value, $fail) {
                     $minEndTime = now()->addHour(); // minimum 1 hour from now
                     if (strtotime($value) < $minEndTime->timestamp) {
-                        $fail('Auction End Time must be at least 1 hour from now.');
+                        $fail('The auction end time must be at least 1 hour from now.');
                     }
                 }
             ],
         ], [
-            'buyout_price.gt' => 'Buyout Price must be greater than Starting Bid.',
-            'reserve_price.gt' => 'Reserve Price must be greater than Starting Bid.',
+            'buyout_price.gt' => 'The buyout price must be greater than the starting bid.',
+            'reserve_price.gt' => 'The reserve price must be greater than the starting bid.',
         ]);
 
         $item = $this->createListing(AuctionItem::class, [
@@ -155,7 +155,7 @@ class AuctionItemController extends Controller
 
         return view('user.view-auction', [
             'item'     => $item,
-            'gameName' => $games[$item->appid] ?? 'Unknown Game',
+            'gameName' => $games[$item->appid] ?? 'Unknown game',
             'imgUrl'   => $item->icon_url ?? $item->full_icon_url ?? '',
             'message'  => null,
             'bids'     => $bids,
@@ -181,7 +181,7 @@ class AuctionItemController extends Controller
 
         return view('user.auction-receive', [
             'item'     => $item,
-            'gameName' => $games[$item->appid] ?? 'Unknown Game',
+            'gameName' => $games[$item->appid] ?? 'Unknown game',
             'imgUrl'   => $item->icon_url ?? $item->full_icon_url ?? '',
             'bids'     => $bids,
         ]);
@@ -207,7 +207,7 @@ class AuctionItemController extends Controller
 
         return view('user.view-auction', [
             'item'     => $item,
-            'gameName' => $games[$item->appid] ?? 'Unknown Game',
+            'gameName' => $games[$item->appid] ?? 'Unknown game',
             'imgUrl'   => $item->icon_url ?? $item->full_icon_url ?? '',
             'message'  => null,
             'bids'     => $bids,
@@ -248,7 +248,7 @@ class AuctionItemController extends Controller
             ->get()
             ->map(function($bid) {
                 return [
-                    'username' => $bid->user->username ?? 'Unknown User',
+                    'username' => $bid->user->username ?? 'Unknown user',
                     'bid' => (int)$bid->highest_bid
                 ];
             });

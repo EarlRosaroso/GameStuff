@@ -192,7 +192,7 @@ class TopUpTest extends CoinTestCase
 
             $status === 'awaiting_payment_method'
                 ? $response->assertRedirect(route('topup.payment-failed'))
-                : $response->assertOk()->assertViewIs('user.payment-pending')->assertSee('Waiting for GCash Payment');
+                : $response->assertOk()->assertViewIs('user.payment-pending')->assertSee('Waiting for GCash payment');
             $this->assertCoins($user, 5, 0);
             $this->assertTrue($topUp->fresh()->isPending());
         }
@@ -217,9 +217,9 @@ class TopUpTest extends CoinTestCase
             $response->assertOk()
                 ->assertViewIs('user.payment-pending')
                 ->assertViewHas('statusUnknown', true)
-                ->assertSee('Unable to Check Payment')
+                ->assertSee('Unable to check payment')
                 ->assertSee("We couldn't check your payment status yet.", false)
-                ->assertSee('Check Status')
+                ->assertSee('Check status')
                 ->assertSee('window.location.reload()', false);
 
             // The page itself: the script of the shared header has its own "failed" texts

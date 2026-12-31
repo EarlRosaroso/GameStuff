@@ -56,12 +56,12 @@ class WalletPagesTest extends CoinTestCase
         $from = $other->username;
 
         $cases = [
-            [fn () => $this->topUp($user, 1000, 'completed'), 'Top up', 'Completed', '+1,000'],
-            [fn () => $this->topUp($user, 200, 'pending'), 'Top up', 'Pending', '200'],
-            [fn () => $this->topUp($user, 100, 'failed'), 'Top up', 'Failed', '100'],
-            [fn () => $this->cashOut($user, 500, 'completed'), 'Cash out', 'Completed', '-500'],
-            [fn () => $this->cashOut($user, 500, 'pending'), 'Cash out', 'Pending', '500'],
-            [fn () => $this->cashOut($user, 500, 'rejected'), 'Cash out', 'Rejected, coins returned', '500'],
+            [fn () => $this->topUp($user, 1000, 'completed'), 'Top-up', 'Completed', '+1,000'],
+            [fn () => $this->topUp($user, 200, 'pending'), 'Top-up', 'Pending', '200'],
+            [fn () => $this->topUp($user, 100, 'failed'), 'Top-up', 'Failed', '100'],
+            [fn () => $this->cashOut($user, 500, 'completed'), 'Cash-out', 'Completed', '-500'],
+            [fn () => $this->cashOut($user, 500, 'pending'), 'Cash-out', 'Pending', '500'],
+            [fn () => $this->cashOut($user, 500, 'rejected'), 'Cash-out', 'Rejected, coins returned', '500'],
             [fn () => $this->marketTrade($user, $other, 'completed'), 'Bought AK-47', "From {$from}", '-70'],
             [fn () => $this->marketTrade($user, $other, 'pending'), 'Bought AK-47', "Pending, from {$from}", '70'],
             [fn () => $this->marketTrade($other, $user, 'completed'), 'Sold AK-47', "To {$from}", '+70'],
@@ -152,7 +152,7 @@ class WalletPagesTest extends CoinTestCase
 
         $topUp = $this->topUp($user, 100, 'pending');
         $this->payMongoAnswers('processing');
-        $this->page("/topup/payment-success/{$topUp->id}", $user)->assertSee('Waiting for GCash Payment')->assertSee('Check Status');
+        $this->page("/topup/payment-success/{$topUp->id}", $user)->assertSee('Waiting for GCash payment')->assertSee('Check status');
 
         $this->payMongoAnswers('awaiting_payment_method');
         $this->assertShownOnce('Payment was not successful. Please try again.', $this->followingRedirects()->get("/topup/payment-success/{$topUp->id}"));
@@ -173,14 +173,14 @@ class WalletPagesTest extends CoinTestCase
         $page->assertSee('value="0912"', false)->assertSee('<option value="200" selected>', false);
         $this->assertSame(0, $this->disabledFields($page));
 
-        $this->assertShownOnce('Insufficient GS Coins for this cashout.', $send(['amount' => 200]));
+        $this->assertShownOnce('Insufficient GSCoins for this cash-out.', $send(['amount' => 200]));
 
         $page = $send([]);
-        $this->assertShownOnce('Cashout request submitted successfully!', $page);
+        $this->assertShownOnce('Cash-out request submitted successfully!', $page);
         $page->assertSee('You have a pending cash-out request');
         $this->assertSame(4, $this->disabledFields($page));
 
-        $this->assertShownOnce('You already have a pending cashout request. Please wait for it to be processed.', $send([]));
+        $this->assertShownOnce('You already have a pending cash-out request. Please wait for it to be processed.', $send([]));
 
         $page = $this->actingAs($user)->withSession(['error' => 'Something else'])->get('/cashout/request');
         $this->assertShownOnce('Something else', $page);

@@ -57,6 +57,18 @@ class MarketCoinsTest extends CoinTestCase
         $this->assertSame(['http://localhost:3001/send-offer'], Http::recorded()->map(fn ($pair) => $pair[0]->url())->all());
     }
 
+    public function test_an_unexpected_error_while_buying_is_not_shown(): void
+    {
+        MarketTransaction::creating(fn () => throw new \Exception('SQLSTATE secret'));
+        [$buyer, $item] = [$this->user(100), $this->marketItem($this->user(), 70)];
+
+        $this->buy($buyer, $item)->assertStatus(500)
+            ->assertExactJson(['success' => false, 'message' => 'The purchase could not be started. Please try again later.']);
+
+        $this->assertCoins($buyer, 100, 0);
+        $this->assertSame('holding', $item->fresh()->bot_status);
+    }
+
     public function test_the_same_coins_cannot_pay_twice(): void
     {
         [$seller, $buyer] = [$this->user(), $this->user(100)];

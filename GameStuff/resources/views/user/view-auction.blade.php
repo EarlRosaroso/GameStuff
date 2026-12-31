@@ -298,7 +298,8 @@
                     bidForm.reset();
                     showStatus(`${data.closed ? 'Item bought' : 'Bid placed'}. ${parseFloat(data.amount).toLocaleString()} GSCoins are now locked.`);
                 } catch (err) {
-                    showStatus('Network error: ' + err.message);
+                    console.error('Bid request error:', err);
+                    showStatus('Network error. Please try again.');
                 } finally {
                     sending = false;
                     updateBidButton();

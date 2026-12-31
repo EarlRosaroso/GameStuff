@@ -1,4 +1,4 @@
-<x-layout title="Verify Login - GameStuff">
+<x-layout title="Verify login - GameStuff">
     @php($recovery = $errors->has('recovery_code'))
     <div class="sign-in stack">
         <header class="balance stack">

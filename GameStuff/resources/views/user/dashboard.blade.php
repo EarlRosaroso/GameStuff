@@ -1,4 +1,4 @@
-<x-layout title="GameStuff - Market" search>
+<x-layout title="Market - GameStuff" search>
     <h1 class="visually-hidden">Market</h1>
     <x-notices />
 
@@ -53,7 +53,7 @@
                 <x-item-card :item="$item" />
             @empty
                 <div class="empty-state">
-                    <h3>No Popular Hero Items</h3>
+                    <h3>No popular hero items</h3>
                     <p>No items for popular heroes are listed right now.</p>
                 </div>
             @endforelse
@@ -62,7 +62,7 @@
 
     <div id="listed" class="listing-section active">
         <div class="listing-header">
-            <h2 class="section-title">Market Items</h2>
+            <h2 class="section-title">Market items</h2>
             <div class="button-row">
                 <button type="button" class="btn hidden" id="allGamesBtn" onclick="showGame('all')">All games</button>
                 <button type="button" class="filter-modal-btn" id="marketFilterModalBtn">Filter options</button>
@@ -74,7 +74,7 @@
                 <x-item-card :item="$item" />
             @empty
                 <div class="empty-state">
-                    <h3>No Market Items Found</h3>
+                    <h3>No market items found</h3>
                     <p>There are no market items available at the moment.</p>
                 </div>
             @endforelse
@@ -83,7 +83,7 @@
 
     <div id="auction" class="listing-section">
         <div class="listing-header">
-            <h2 class="section-title">Auction Items</h2>
+            <h2 class="section-title">Auction items</h2>
             <button type="button" class="filter-modal-btn" id="auctionFilterModalBtn">Filter options</button>
         </div>
 
@@ -92,7 +92,7 @@
                 <x-item-card :item="$item" />
             @empty
                 <div class="empty-state">
-                    <h3>No Auction Items Found</h3>
+                    <h3>No auction items found</h3>
                     <p>There are no auction items available at the moment.</p>
                 </div>
             @endforelse
@@ -103,11 +103,11 @@
         <div id="{{ $key }}FilterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="{{ $key }}FilterTitle">
             <div class="modal-content">
                 <button type="button" class="close-btn" aria-label="Close" onclick="close{{ $name }}FilterModal()">&times;</button>
-                <h2 class="modal-title" id="{{ $key }}FilterTitle">Filter {{ $name }} Items</h2>
+                <h2 class="modal-title" id="{{ $key }}FilterTitle">Filter {{ strtolower($name) }} items</h2>
                 <div>
                     <label class="filter-label" for="{{ $key }}Game">Game</label>
                     <select class="filter-select" id="{{ $key }}Game">
-                        <option value="all">All Games</option>
+                        <option value="all">All games</option>
                         <option value="570">Dota 2</option>
                         <option value="730">Counter-Strike 2</option>
                     </select>
@@ -119,15 +119,15 @@
                 <div>
                     <label class="filter-label" for="{{ $key }}SortBy">Sort by</label>
                     <select class="filter-select" id="{{ $key }}SortBy">
-                        <option value="newest">Newest First</option>
-                        <option value="price-low">Price: Low to High</option>
-                        <option value="price-high">Price: High to Low</option>
+                        <option value="newest">Newest first</option>
+                        <option value="price-low">Price: low to high</option>
+                        <option value="price-high">Price: high to low</option>
                         <option value="name">Name: A to Z</option>
                     </select>
                 </div>
                 <div class="modal-buttons">
-                    <button type="button" class="apply-filters-btn" id="{{ $key }}ApplyFilters" onclick="apply{{ $name }}Filters()">Apply Filters</button>
-                    <button type="button" class="apply-filters-btn secondary" id="{{ $key }}ResetFilters" onclick="reset{{ $name }}Filters()">Reset Filters</button>
+                    <button type="button" class="apply-filters-btn" id="{{ $key }}ApplyFilters" onclick="apply{{ $name }}Filters()">Apply filters</button>
+                    <button type="button" class="apply-filters-btn secondary" id="{{ $key }}ResetFilters" onclick="reset{{ $name }}Filters()">Reset filters</button>
                 </div>
             </div>
         </div>
@@ -329,11 +329,11 @@
             document.getElementById('allGamesBtn').classList.toggle('hidden', game === 'all');
             
             if (visibleCount === 0) {
-                sectionTitle.textContent = 'No Market Items Match Your Filters';
+                sectionTitle.textContent = 'No market items match your filters';
             } else if (visibleCount === totalCount) {
-                sectionTitle.textContent = 'Market Items';
+                sectionTitle.textContent = 'Market items';
             } else {
-                sectionTitle.textContent = `Market Items (${visibleCount} of ${totalCount})`;
+                sectionTitle.textContent = `Market items (${visibleCount} of ${totalCount})`;
             }
         }
         
@@ -427,11 +427,11 @@
             const sectionTitle = document.querySelector('#auction .section-title');
             
             if (visibleCount === 0) {
-                sectionTitle.textContent = 'No Auction Items Match Your Filters';
+                sectionTitle.textContent = 'No auction items match your filters';
             } else if (visibleCount === totalCount) {
-                sectionTitle.textContent = 'Auction Items';
+                sectionTitle.textContent = 'Auction items';
             } else {
-                sectionTitle.textContent = `Auction Items (${visibleCount} of ${totalCount})`;
+                sectionTitle.textContent = `Auction items (${visibleCount} of ${totalCount})`;
             }
         }
         

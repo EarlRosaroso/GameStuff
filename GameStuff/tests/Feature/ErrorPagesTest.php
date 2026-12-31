@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
@@ -65,6 +66,24 @@ class ErrorPagesTest extends CoinTestCase
             }
         } finally {
             config(['database.default' => $default]); // the test transaction is rolled back on this one
+        }
+    }
+
+    public function test_json_errors_have_a_text_for_users(): void
+    {
+        config(['app.debug' => false]);
+        Route::get('/test-419', fn () => throw new TokenMismatchException('CSRF token mismatch.'));
+        Route::get('/test-404', fn () => User::findOrFail(0));
+        Route::get('/test-500', fn () => throw new \RuntimeException('secret detail'));
+        Route::get('/test-403', fn () => abort(403, 'Written for users.'));
+
+        foreach ([
+            419 => 'Your session has expired. Reload the page and try again.',
+            404 => 'This was not found. Reload the page and try again.',
+            500 => 'Something went wrong. Please try again later.',
+            403 => 'Written for users.',
+        ] as $status => $message) {
+            $this->getJson("/test-{$status}")->assertStatus($status)->assertExactJson(['message' => $message]);
         }
     }
 

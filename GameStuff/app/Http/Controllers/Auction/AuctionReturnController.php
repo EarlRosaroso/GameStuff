@@ -51,7 +51,7 @@ class AuctionReturnController extends Controller
             ->update(['bot_status' => 'trading']);
 
         if (!$locked) {
-            $message = 'This item already has a bidder — cannot return.';
+            $message = 'This item already has a bidder and cannot be returned.';
             if ($request->ajax()) {
                 return response()->json(['success' => false, 'message' => $message], 400);
             }

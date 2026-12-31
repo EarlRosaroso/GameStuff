@@ -13,19 +13,19 @@ class Report extends Model
     // The types on each report form; older reports can have others
     public const GENERAL_TYPES = [
         'bugs' => 'Bugs',
-        'listing_problem' => 'Listing Problem',
+        'listing_problem' => 'Listing problem',
         'purchase' => 'Purchase',
         'other' => 'Other',
     ];
 
     public const USER_TYPES = [
-        'harassment' => 'Harassment / Abuse',
-        'fraud' => 'Fraud / Scamming',
-        'spam' => 'Spam / Advertising',
+        'harassment' => 'Harassment / abuse',
+        'fraud' => 'Fraud / scamming',
+        'spam' => 'Spam / advertising',
         'impersonation' => 'Impersonation',
-        'inappropriate_content' => 'Inappropriate Content',
-        'cheating' => 'Cheating / Exploits',
-        'threats' => 'Threats / Hate Speech',
+        'inappropriate_content' => 'Inappropriate content',
+        'cheating' => 'Cheating / exploits',
+        'threats' => 'Threats / hate speech',
     ];
 
     public const TYPES = self::GENERAL_TYPES + self::USER_TYPES;

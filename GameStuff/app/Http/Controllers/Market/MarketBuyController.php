@@ -73,7 +73,7 @@ class MarketBuyController extends Controller
                 $price = $item->price ?? 1;
 
                 if (!$buyer->hasSufficientCoins($price)) {
-                    return ['Not enough GS coins to buy this item.', null, null];
+                    return ['Not enough GSCoins to buy this item.', null, null];
                 }
 
                 $buyer->reserveCoins($price);
@@ -101,10 +101,10 @@ class MarketBuyController extends Controller
             if ($request->ajax()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Transaction creation failed: ' . $e->getMessage()
+                    'message' => 'The purchase could not be started. Please try again later.'
                 ], 500);
             }
-            return back()->with('error', 'Transaction creation failed: ' . $e->getMessage());
+            return back()->with('error', 'The purchase could not be started. Please try again later.');
         }
 
         if ($error) {

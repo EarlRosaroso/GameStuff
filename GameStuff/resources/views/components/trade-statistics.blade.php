@@ -13,7 +13,7 @@
 
     // The market page counts by app id, the auction page by name
     $games = $pairs($bought['game_distribution'], $sold['game_distribution'])
-        ->mapWithKeys(fn ($counts, $game) => [[730 => 'Counter-Strike 2', 570 => 'Dota 2', 'Unknown' => 'Unknown Game'][$game] ?? $game => $counts]);
+        ->mapWithKeys(fn ($counts, $game) => [[730 => 'Counter-Strike 2', 570 => 'Dota 2', 'Unknown' => 'Unknown game'][$game] ?? $game => $counts]);
 
     $boughtSoFar = $soldSoFar = 0;
     $months = $pairs($bought['monthly_data'], $sold['monthly_data'])->sortKeys()

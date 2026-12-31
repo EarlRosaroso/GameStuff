@@ -1,4 +1,4 @@
-<x-layout title="Login through Email - GameStuff">
+<x-layout title="Login through email - GameStuff">
     <div class="sign-in stack">
         <header class="balance stack">
             <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18v13H3V6Zm0 1 9 7 9-7"/></svg>

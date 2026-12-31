@@ -23,7 +23,7 @@ class TwoFactorVerificationCode extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Your Two-Factor Authentication Code - GameStuff',
+            subject: 'Your two-factor authentication code - GameStuff',
         );
     }
 

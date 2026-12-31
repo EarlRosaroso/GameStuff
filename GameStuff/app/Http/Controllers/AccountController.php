@@ -97,7 +97,7 @@ class AccountController extends Controller
         try {
             Mail::raw("A request was made to change your GameStuff password. Your verification code is: $code", function($message) use ($user) {
                 $message->to($user->email)
-                        ->subject('GameStuff Sensitive Account Change Verification');
+                        ->subject('GameStuff sensitive account change verification');
             });
         } catch (\Exception $e) {
             session()->forget(self::PENDING);
@@ -146,7 +146,7 @@ class AccountController extends Controller
         try {
             Mail::raw("A request was made to change your GameStuff email to {$request->new_email}. Your verification code is: $code", function($message) use ($address) {
                 $message->to($address)
-                        ->subject('GameStuff Sensitive Account Change Verification');
+                        ->subject('GameStuff sensitive account change verification');
             });
         } catch (\Exception $e) {
             session()->forget(self::PENDING);
@@ -252,7 +252,7 @@ class AccountController extends Controller
         }
 
         $changeType = session('pending_change_type');
-        $subject = ($changeType === 'password') ? 'Password Change Verification' : 'Email Change Verification';
+        $subject = ($changeType === 'password') ? 'password change verification' : 'email change verification';
 
         // generate new 6-digit code
         $newEmail = $this->approvedEmail();
@@ -263,9 +263,9 @@ class AccountController extends Controller
         }
 
         try {
-            Mail::raw("A request was made to confirm your account change. Your NEW verification code is: $code", function($message) use ($address, $subject) {
+            Mail::raw("A request was made to confirm your account change. Your new verification code is: $code", function($message) use ($address, $subject) {
                 $message->to($address)
-                        ->subject("GameStuff Account Verification Code: $subject");
+                        ->subject("GameStuff account verification code: $subject");
             });
         } catch (\Exception $e) {
             return back()->withErrors(['email' => 'Failed to resend verification email.']);

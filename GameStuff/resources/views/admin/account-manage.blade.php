@@ -1,8 +1,8 @@
 @php
     $durations = [1 => '1 day', 3 => '3 days', 7 => '1 week', 30 => '1 month', 0 => 'Permanent'];
     $bans = [
-        'mute' => ['Global mute', ['Harassment/Abuse', 'Fraud/Scamming', 'Impersonation', 'Inappropriate Content']],
-        'trade' => ['Trade ban', ['Abuse', 'Fraudulent Activity']],
+        'mute' => ['Global mute', ['Harassment/abuse', 'Fraud/scamming', 'Impersonation', 'Inappropriate content']],
+        'trade' => ['Trade ban', ['Abuse', 'Fraudulent activity']],
     ];
     $ban = fn ($reason, $endsAt) => 'Reason: ' . ($reason ?? 'none') . '. ' . ($endsAt ? 'Ends on ' . $endsAt->format('M j, Y') : 'Permanent') . '.';
 @endphp

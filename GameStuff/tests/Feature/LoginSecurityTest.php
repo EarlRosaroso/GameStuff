@@ -610,7 +610,7 @@ class LoginSecurityTest extends CoinTestCase
             $this->changePassword('new-password')->assertRedirect(route('user.profile'))->assertSessionHasNoErrors()
                 ->assertSessionHas('success')->assertSessionMissing('pending_change_type')->assertSessionMissing('pending_change_data');
             // The reset email is the only one: tests repeat it on every request
-            $this->assertSame(['GameStuff Verification Code'], $this->mails()->map->getOriginalMessage()->map->getSubject()->unique()->all());
+            $this->assertSame(['GameStuff verification code'], $this->mails()->map->getOriginalMessage()->map->getSubject()->unique()->all());
             $this->assertFalse($user->fresh()->needs_password);
 
             $this->assertCurrentPasswordNeeded(); // it works once

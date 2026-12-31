@@ -63,7 +63,7 @@ class TwoFactorController extends Controller
         try {
             Mail::send('emails.two-factor-code', ['code' => $code], function ($message) use ($email) {
                 $message->to($email)
-                        ->subject('Your Two-Factor Authentication Code - GameStuff');
+                        ->subject('Your two-factor authentication code - GameStuff');
             });
 
             return response()->json([
