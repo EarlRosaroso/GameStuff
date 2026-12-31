@@ -20,7 +20,6 @@
             <form id="blockForm" class="button-row" method="POST" action="{{ route('block.user') }}">
                 @csrf
                 <input type="hidden" name="blocked_id" value="{{ $chatUser->id }}">
-                <button type="button" class="btn primary" onclick="window.location.reload()">Refresh</button>
                 <button type="submit" @class(['btn', 'risky' => !$blockedByMe]) id="blockBtn" autocomplete="off" @disabled($senderIsMuted)>
                     {{ $blockedByMe ? 'Unblock user' : 'Block user' }}
                 </button>
@@ -40,15 +39,12 @@
 
         <div class="panel">
             <div id="messages" role="log" aria-label="Messages" tabindex="0">
+                @if ($more)
+                    <button type="button" class="btn" id="olderBtn">Show older messages</button>
+                @endif
                 @forelse ($messages as $msg)
-                    @php
-                        $mine = $msg->sender_id == $authUserId;
-                        $created = \Carbon\Carbon::parse($msg->created_at);
-                        $day = $created->isToday() ? 'Today' : ($created->isYesterday() ? 'Yesterday' : $created->format('M d'));
-                        $seenAt = $mine && $msg->seen_at ? \Carbon\Carbon::parse($msg->seen_at) : null;
-                    @endphp
-                    <x-chat-message :user="$mine ? $me : $chatUser" :mine="$mine" :text="$msg->message" :time="$day . $created->format(' H:i')"
-                        :seen="$seenAt ? '· Seen at ' . ($seenAt->isToday() ? 'Today' : $seenAt->format('M d')) . $seenAt->format(' H:i') : ''" />
+                    <x-chat-message :id="$msg['id']" :user="$msg['mine'] ? $me : $chatUser" :mine="$msg['mine']"
+                        :text="$msg['text']" :time="$msg['time']" :seen="$msg['seen']" />
                 @empty
                     <div class="empty-state">
                         <h2>No messages yet</h2>
@@ -113,12 +109,18 @@
 
             const scrollToBottom = () => { messageArea.scrollTop = messageArea.scrollHeight; };
 
-            const addMessage = (template, text) => {
-                messageArea.querySelector('.empty-state')?.remove();
-                const bubble = document.getElementById(template).content.firstElementChild.cloneNode(true);
+            const build = ({ id, mine, text, time, seen = '' }) => {
+                const bubble = document.getElementById(mine ? 'sentTemplate' : 'receivedTemplate').content.firstElementChild.cloneNode(true);
+                if (id) bubble.dataset.id = id;
                 bubble.querySelector('.bubble-text').textContent = text;
-                bubble.querySelector('.timestamp').textContent = `Today ${clock(new Date())}`;
-                messageArea.appendChild(bubble);
+                bubble.querySelector('.timestamp').textContent = time;
+                bubble.querySelector('.seen-indicator').textContent = seen;
+                return bubble;
+            };
+
+            const addMessage = text => {
+                messageArea.querySelector('.empty-state')?.remove();
+                const bubble = messageArea.appendChild(build({ mine: true, text, time: `Today ${clock(new Date())}` }));
                 scrollToBottom();
                 return bubble;
             };
@@ -141,9 +143,10 @@
             });
             socket.on('chat:stop_typing', () => { typingIndicator.hidden = true; });
 
-            let lastSeen;
+            let lastSeen, arrived;
             const markSeen = () => {
-                const last = messageArea.lastElementChild;
+                // A missed message can sit above one sent from here
+                const last = arrived ?? messageArea.lastElementChild;
                 if (!last?.classList.contains('received') || last === lastSeen) return;
                 lastSeen = last;
                 post('/messages/mark-seen', { otherUserId: recipientId })
@@ -151,16 +154,82 @@
             };
             msgBox.addEventListener('focus', markSeen);
 
-            socket.on('connect', () => socket.emit('chat:join', { otherUserId: recipientId }));
+            const history = async query => {
+                const res = await fetch(`/user/${recipientId}/messages?${query}`, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+                return res.json();
+            };
+
+            // The highest id a sync has returned: one sent from here could be above a missed one
+            let lastId = @js($messages->last()['id'] ?? 0);
+            let retryTimer;
+            const sync = async () => {
+                let data;
+                try {
+                    data = await history(`after=${lastId}`);
+                } catch (err) {
+                    console.error('Failed to load new messages:', err);
+                    // Signed out or an unreadable answer: trying again would not help
+                    if (err.status < 500 || err.name === 'SyntaxError') return;
+                    clearTimeout(retryTimer);
+                    retryTimer = setTimeout(sync, 5000);
+                    return;
+                }
+
+                let added;
+                for (const row of data.messages) {
+                    lastId = Math.max(lastId, row.id);
+                    const shown = [...messageArea.children];
+                    if (row.mine || shown.some(bubble => Number(bubble.dataset.id) === row.id)) continue;
+                    messageArea.querySelector('.empty-state')?.remove();
+                    added = messageArea.insertBefore(build(row), shown.find(bubble => Number(bubble.dataset.id) > row.id) ?? null);
+                }
+                if (added) {
+                    arrived = added;
+                    scrollToBottom();
+                    if (document.activeElement === msgBox) markSeen();
+                }
+                if (data.more) await sync();
+            };
+
+            const olderBtn = document.getElementById('olderBtn');
+            olderBtn?.addEventListener('click', async () => {
+                const focused = document.activeElement === olderBtn;
+                olderBtn.disabled = true;
+                sendError.textContent = '';
+                try {
+                    const { messages, more } = await history(`before=${olderBtn.nextElementSibling.dataset.id}`);
+                    const height = messageArea.scrollHeight;
+                    messageArea.setAttribute('aria-live', 'off'); // old messages are not read out as new
+                    setTimeout(() => messageArea.removeAttribute('aria-live'), 500);
+                    olderBtn.after(...messages.map(build));
+                    if (!more) olderBtn.remove();
+                    messageArea.scrollTop += messageArea.scrollHeight - height; // the reader stays in place
+                } catch (err) {
+                    console.error('Failed to load older messages:', err);
+                    sendError.textContent = 'Older messages could not be loaded. Please try again.';
+                }
+                olderBtn.disabled = false;
+                // Disabling or removing the button loses the focus
+                if (focused && document.activeElement !== msgBox) (olderBtn.isConnected ? olderBtn : messageArea).focus({ preventScroll: true });
+            });
+
+            socket.on('connect', () => {
+                socket.emit('chat:join', { otherUserId: recipientId });
+                sync();
+            });
             socket.on('connect_error', err => console.error('Chat connection error:', err));
 
             // Returns what went wrong, or nothing when the message is saved
-            const send = async message => {
+            const send = async (message, bubble) => {
                 try {
                     const res = await post('/messages/store', { receiver_id: recipientId, message });
                     if (res.status === 419) return 'Your session has expired. Reload the page and try again.';
                     const data = await res.json().catch(() => null);
-                    if (data?.success) return;
+                    if (data?.success) {
+                        bubble.dataset.id = data.message_id;
+                        return;
+                    }
                     return data?.error || data?.errors?.message?.[0] || 'Please try again.';
                 } catch (err) {
                     console.error('Message request error:', err);
@@ -172,14 +241,14 @@
                 const original = msgBox.value;
                 if (!original.trim()) return;
 
-                const bubble = addMessage('sentTemplate', original.trim());
+                const bubble = addMessage(original.trim());
                 msgBox.value = '';
                 sendError.textContent = '';
                 resize();
                 clearTimeout(typingTimer);
                 socket.emit('chat:stop_typing');
 
-                const problem = await send(original);
+                const problem = await send(original, bubble);
                 if (!problem) return;
                 sendError.textContent = `Your message was not sent. ${problem}`;
                 if (msgBox.value) { // something new was typed, so the unsent text stays in the list
@@ -198,11 +267,11 @@
                 }
             });
 
-            socket.on('chat:receive', ({ message, senderId }) => {
+            // Loaded like a missed message, so both look the same
+            socket.on('chat:receive', ({ senderId }) => {
                 if (senderId === user.id) return; // already in the list
                 typingIndicator.hidden = true;
-                addMessage('receivedTemplate', message);
-                if (document.activeElement === msgBox) markSeen();
+                sync();
             });
 
             socket.on('chat:seen', ({ seenBy, seenAt }) => {

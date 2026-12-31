@@ -1,7 +1,7 @@
-@props(['user', 'mine', 'text' => '', 'time' => '', 'seen' => ''])
+@props(['user', 'mine', 'id' => null, 'text' => '', 'time' => '', 'seen' => ''])
 
 {{-- Also the <template> of the messages that arrive live, so both look the same --}}
-<div class="bubble {{ $mine ? 'sent' : 'received' }}">
+<div class="bubble {{ $mine ? 'sent' : 'received' }}"@if ($id) data-id="{{ $id }}"@endif>
     <a class="item-seller" href="{{ route('profile.public', $user->username) }}">
         <x-avatar :user="$user" />
         {{ $mine ? 'You' : $user->username }}

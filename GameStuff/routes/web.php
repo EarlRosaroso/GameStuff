@@ -147,6 +147,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::get('/messages', [MessageController::class, 'index'])->name('user.messages');
     Route::get('/user/{user}/message', [MessageController::class, 'showChat'])->name('user.message');
     Route::get('/chat/{user}', [MessageController::class, 'showChat']);
+    Route::get('/user/{user}/messages', [MessageController::class, 'history']);
     Route::post('/messages/store', [MessageApiController::class, 'store'])->middleware('throttle:messages');
     Route::post('/chat/seen', [MessageApiController::class, 'markAsSeen'])->name('chat.seen');
     Route::post('/messages/mark-seen', [MessageApiController::class, 'markAsSeen']);

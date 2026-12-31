@@ -928,19 +928,27 @@ function part(...names) {
   };
 }
 
-function chatPage() {
+function chatPage(olderBtn) {
   const template = (type) => ({ content: { firstElementChild: { cloneNode() {
     const parts = { '.bubble-text': part(), '.timestamp': part(), '.seen-indicator': part() };
-    return { ...part(type), type, parts, querySelector: (selector) => parts[selector] };
+    return { ...part(type), type, parts, dataset: {}, querySelector: (selector) => parts[selector] };
   } } } });
   const messages = {
     rows: [], scrollHeight: 500, querySelector: () => null, get lastElementChild() { return this.rows.at(-1); },
-    appendChild(row) { row.remove = () => this.rows.splice(this.rows.indexOf(row), 1); this.rows.push(row); },
+    get children() { return this.rows; }, setAttribute() {}, removeAttribute() {}, focus() { this.focused = true; },
+    insertBefore(row, next) {
+      row.remove = () => this.rows.splice(this.rows.indexOf(row), 1);
+      this.rows.splice(next ? this.rows.indexOf(next) : this.rows.length, 0, row);
+      return row;
+    },
+    appendChild(row) { return this.insertBefore(row, null); },
   };
   const page = {
-    messages, sentTemplate: template('sent'), receivedTemplate: template('received'), sendError: part(), typingIndicator: { hidden: true },
+    messages, olderBtn, sentTemplate: template('sent'), receivedTemplate: template('received'), sendError: part(), typingIndicator: { hidden: true },
     messageInput: { ...element(), value: '', focus() {} }, sendBtn: element(), blockBtn: {}, blockForm: element(),
     requests: [], emitted: [], socket: {}, reply: () => [200, '{"success":true}'],
+    stored: [], asked: [], history: null, // what the server has, the ids asked after, and a failing answer
+    arrive(text, mine = false) { page.stored.push({ id: page.stored.length + 1, mine, text, time: 'Today 10:00', seen: '' }); },
     shown: () => messages.rows.map(({ type, parts }) => [type, parts['.bubble-text'].textContent, parts['.seen-indicator'].textContent]),
     enter(value, shiftKey = false) {
       let sent = false;
@@ -950,10 +958,18 @@ function chatPage() {
     },
   };
   page.document = { addEventListener: (_, run) => run(), getElementById: (id) => page[id], querySelector: () => ({ content: 'token' }) };
-  vm.runInNewContext(scripts('user/message')[0].replace(/@js\(\$me.*?\)\);/, "{ id: 1, username: 'ann' };").replace('@js($chatUser->id)', '2'), {
+  vm.runInNewContext(scripts('user/message')[0].replace(/@js\(\$me.*?\)\);/, "{ id: 1, username: 'ann' };").replace('@js($chatUser->id)', '2').replace("@js($messages->last()['id'] ?? 0)", '0'), {
     document: page.document, console: { error() {} }, setTimeout: (run) => { page.timer = run; }, clearTimeout() {},
     connectChat: () => ({ on: (event, handler) => { page.socket[event] = handler; }, emit: (event, data) => page.emitted.push([event, data?.otherUserId]) }),
     fetch: async (url, { body }) => {
+      if (!body) { // the history of the conversation, two rows at a time
+        if (page.history) page.asked.push(url);
+        if (page.history) return page.history();
+        const after = Number(url.match(/^\/user\/2\/messages\?after=(\d+)$/)[1]);
+        page.asked.push(after);
+        const rows = page.stored.filter((row) => row.id > after);
+        return { ok: true, json: async () => ({ messages: rows.slice(0, 2), more: rows.length > 2 }) };
+      }
       page.requests.push([url, JSON.parse(body)]);
       const [status, json] = page.reply();
       return { status, json: async () => JSON.parse(json) };
@@ -1005,8 +1021,11 @@ test('message: typing, receiving, seen and blocking', async () => {
   const typing = (event, username) => { socket[event]({ username }); return !typingIndicator.hidden; };
   assert.deepStrictEqual([typing('chat:typing', 'ann'), typing('chat:typing', 'bob'), typing('chat:stop_typing'), typing('chat:typing', 'bob')], [false, true, false, true]);
 
+  await settle();
   for (const message of HOSTILE) {
+    page.arrive(message);
     socket['chat:receive']({ senderId: 2, message });
+    await settle();
     assert.deepStrictEqual(shown().at(-1), ['received', message, '']);
   }
   socket['chat:receive']({ senderId: 1, message: 'my own, from another tab' });
@@ -1017,7 +1036,9 @@ test('message: typing, receiving, seen and blocking', async () => {
   input.focus();
   assert.deepStrictEqual(requests, [seen]); // once per message
   page.document.activeElement = input;
+  page.arrive('hi');
   socket['chat:receive']({ senderId: 2, message: 'hi' });
+  await settle();
   assert.deepStrictEqual(requests, [seen, seen]);
 
   page.enter('hello');
@@ -1028,6 +1049,59 @@ test('message: typing, receiving, seen and blocking', async () => {
 
   page.blockForm.submit();
   assert.deepStrictEqual([page.blockBtn.disabled, input.disabled, page.sendBtn.disabled], [true, true, true]);
+});
+
+test('message: a reconnect adds the missed messages once, in order', async () => {
+  const page = chatPage();
+  const { socket, shown, asked, enter, arrive } = page;
+  const texts = () => shown().map(([, text]) => text);
+  const reconnect = async () => { socket.connect(); await settle(); };
+
+  arrive('one');
+  await reconnect();
+  arrive('missed');
+  arrive('from another tab', true);
+  arrive('missed too');
+  page.reply = () => [200, '{"success":true,"message_id":6}'];
+  arrive('missed three');
+  enter('sent in between');
+  arrive('sent in between', true);
+  await settle();
+  arrive('after it');
+  await reconnect();
+  await reconnect();
+  assert.deepStrictEqual(texts(), ['one', 'missed', 'missed too', 'missed three', 'sent in between', 'after it']);
+  assert.deepStrictEqual(asked, [0, 1, 3, 5, 7]);
+
+  arrive('later');
+  page.timer = null;
+  page.history = () => ({ ok: false, status: 401 });
+  await reconnect();
+  assert.strictEqual(page.timer, null);
+  page.history = () => { throw new TypeError('offline'); };
+  await reconnect();
+  page.history = null;
+  page.timer();
+  await settle();
+  assert.strictEqual(texts().at(-1), 'later');
+});
+
+test('message: older messages go in front, and a failure can be retried', async () => {
+  let click;
+  const front = [];
+  const button = {
+    disabled: false, isConnected: true, focused: 0, focus() { this.focused++; }, nextElementSibling: { dataset: { id: '9' } },
+    addEventListener: (_, handler) => { click = handler; }, after: (...rows) => front.push(...rows), remove() { this.isConnected = false; },
+  };
+  const page = chatPage(button);
+  page.document.activeElement = button;
+  page.history = () => ({ ok: false, status: 500 });
+  await click();
+  assert.deepStrictEqual([button.disabled, button.focused, page.sendError.textContent], [false, 1, 'Older messages could not be loaded. Please try again.']);
+  page.history = () => ({ ok: true, json: async () => ({ messages: [{ id: 7, mine: true, text: 'a', time: 't', seen: 's' }, { id: 8, mine: false, text: 'b', time: 't', seen: '' }], more: false }) });
+  await click();
+  assert.deepStrictEqual(front.map(({ type, dataset }) => [type, dataset.id]), [['sent', 7], ['received', 8]]);
+  assert.deepStrictEqual([button.isConnected, page.messages.focused, page.sendError.textContent], [false, true, '']);
 });
 
 test('view-item: the number of viewers, also when the connection drops', () => {

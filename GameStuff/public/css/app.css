@@ -2628,6 +2628,11 @@ a.panel:hover {
     flex: 1;
 }
 
+#messages > .btn {
+    flex: none;
+    align-self: center;
+}
+
 .bubble {
     flex: none;
     align-self: flex-start;
