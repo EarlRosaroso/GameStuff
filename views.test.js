@@ -855,6 +855,33 @@ test('search: clicking a message does nothing', () => {
   }
 });
 
+test('guest search: the dropdown opens only when nothing matches', () => {
+  const cards = ['Cape of the Hunter', 'AK-47 Redline'].map((name) => ({ style: {}, querySelector: () => ({ textContent: name }) }));
+  const searchBox = { ...element(), contains: (target) => target === searchBox };
+  const searchResults = { ...element(), contains: (target) => target === searchResults };
+  const document = { getElementById: (id) => ({ searchBox, searchResults })[id], querySelectorAll: () => cards, addEventListener(event, handler) { this[event] = handler; } };
+  const source = view('guest/dashboard');
+  const from = source.indexOf('// Search functionality');
+  vm.runInNewContext(source.slice(from, source.indexOf('// Close modals', from)).replace(/\}\);\s*$/, ''), { document, setTimeout: (run) => run(), clearTimeout() {} });
+  const search = (value) => {
+    searchBox.value = value;
+    searchBox.input();
+    return [cards.map((card) => card.style.display !== 'none'), searchResults.style.display === 'block'];
+  };
+
+  assert.deepStrictEqual(search('cape'), [[true, false], false]);
+  assert.deepStrictEqual(search('<img>'), [[false, false], true]);
+  assert.strictEqual(searchResults.innerHTML, '<div class="result-item">No items found matching your search</div>');
+  assert.deepStrictEqual(search('redline'), [[false, true], false]);
+  assert.deepStrictEqual(search(''), [[true, true], false]);
+
+  search('nothing');
+  for (const [target, open] of [[searchBox, true], [searchResults, true], [{}, false]]) {
+    document.click({ target });
+    assert.strictEqual(searchResults.style.display === 'block', open);
+  }
+});
+
 test('market: a game banner sets the game of the market filter, a second click shows all games', () => {
   const card = (appid, price) => ({ style: {}, getAttribute: (name) => ({ 'data-appid': appid, 'data-price': price })[name] });
   const cards = [card('730', '10'), card('570', '20'), card('730', '30')];
@@ -1257,7 +1284,6 @@ const expressions = [
   // file, the code before the expression, its variables, how often it occurs
   ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
   ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
-  ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
 ];
 for (const [name, before, scope, count] of expressions) {
   test(`${name}: ${before.trim()}`, () => {
