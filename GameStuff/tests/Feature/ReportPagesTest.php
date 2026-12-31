@@ -19,7 +19,8 @@ class ReportPagesTest extends CoinTestCase
         $this->assertSame(1, substr_count($main, '<h1>'));
         $this->assertDoesNotMatchRegularExpression('/ style="|class="fa[srb]? |console\.log|innerHTML|alert\(/', $main);
         $this->assertStringContainsString('action="' . route('reports.store') . '" id="reportForm" enctype="multipart/form-data"', $main);
-        $this->assertSame(3, preg_match_all('/<(?:select|textarea|input)[^>]* name="(?:type|description|image)"[^>]* required/', $main));
+        preg_match_all('/<(?:select|textarea|input)[^>]* name="(\w+)"[^>]* required/', $main, $required);
+        $this->assertSame(['type', 'description'], $required[1]);
         $this->assertStringContainsString('2 MB at most', $main);
 
         return $main;
@@ -38,7 +39,8 @@ class ReportPagesTest extends CoinTestCase
             $main = $this->page($url, $user);
             $this->assertSame(['bugs' => 'Bugs', 'listing_problem' => 'Listing Problem', 'purchase' => 'Purchase', 'other' => 'Other'], $this->types($main));
             $this->assertStringNotContainsString('name="reported_user_id"', $main);
-            $this->assertStringNotContainsString('data-next=', $main);
+            $this->assertStringContainsString('data-next="' . route('reports.index') . '"', $main);
+            $this->assertSame($url === '/reports', str_contains($main, 'You have not sent any reports yet.'));
         }
     }
 
@@ -99,6 +101,62 @@ class ReportPagesTest extends CoinTestCase
         $send(['type' => 'bugs', 'description' => 'About bugs'])->assertRedirect(route('reports.index'));
         $stored('bugs', null);
         $this->get('/reports')->assertSee('<p class="notice" role="status">Report submitted successfully.</p>', false);
+    }
+
+    public function test_the_image_is_optional(): void
+    {
+        $this->actingAs($user = $this->user())->post('/reports', ['type' => 'bugs', 'description' => 'x'])->assertSessionHas('success');
+        $this->assertNull(Report::where('user_id', $user->id)->sole()->image_url);
+    }
+
+    public function test_users_and_admins_see_only_their_own_reports(): void
+    {
+        $other = $this->user();
+        $other->update(['username' => '<b>Tom']);
+        $report = fn (User $user, array $data = []) => Report::create($data + ['user_id' => $user->id, 'type' => 'bugs', 'description' => 'x', 'status' => 0]);
+        $report($other, ['description' => 'Not yours']);
+
+        foreach ([$this->user(), $this->admin()] as $user) {
+            $this->travelTo('2026-03-09 12:00');
+            $report($user, ['type' => 'old_<i>type', 'description' => '<b>' . str_repeat('x', 200), 'status' => 1]);
+            $this->travelTo('2026-03-10 12:00');
+            $report($user, ['type' => 'fraud', 'reported_user_id' => $other->id]);
+
+            $main = $this->page("/reports?user_id={$other->id}", $user);
+            preg_match_all('/<li class="news-item">.*?<strong>([^<]*)<.*?class="tag">([^<]*)<.*?· ([^<]*)</s', $main, $rows, PREG_SET_ORDER);
+            $this->assertSame([
+                ['Fraud / Scamming', 'Open', 'Mar 10, 2026 12:00 PM'], ['Old &lt;i&gt;type', 'Closed', 'Mar 9, 2026 12:00 PM'],
+            ], array_map(fn ($row) => array_slice($row, 1), $rows));
+            $this->assertSame(1, substr_count($main, '<p>Reported user: &lt;b&gt;Tom</p>'));
+            $this->assertStringContainsString('<p>&lt;b&gt;' . str_repeat('x', 147) . '...</p>', $main);
+            $this->assertStringNotContainsString('Not yours', $main);
+            $this->assertStringNotContainsString('aria-label="Pages"', $main);
+
+            for ($i = 0; $i < 19; $i++) {
+                $report($user);
+            }
+            $this->assertSame(20, substr_count($this->page('/reports', $user), 'class="news-item"'));
+            $main = $this->page('/reports?page=2', $user);
+            $this->assertSame([1, 1], [substr_count($main, 'class="news-item"'), substr_count($main, 'Old &lt;i&gt;type')]);
+            $this->assertStringContainsString('Page 2 of 2', $main);
+            $this->assertStringContainsString('This page does not exist', $this->page('/reports?page=3', $user));
+        }
+    }
+
+    public function test_closing_a_report_tells_the_reporter_once(): void
+    {
+        [$user, $admin] = [$this->user(), $this->admin()];
+        $report = Report::create(['user_id' => $user->id, 'type' => 'bugs', 'description' => 'x', 'status' => 0]);
+        $this->actingAs($admin)->post("/reports/{$report->id}/resolve")->assertSessionHas('success');
+        $this->post("/reports/{$report->id}/resolve")->assertSessionHas('error', 'Report is already resolved.');
+
+        $message = "Your report #{$report->id} (Bugs) was closed.";
+        $notification = Notification::where('user_id', $user->id)->sole();
+        $this->assertSame(['report_closed', $report->id, $message, false],
+            [$notification->type, $notification->data['report_id'], $notification->data['message'], $notification->is_read]);
+        $this->actingAs($user)->get('/notifications')
+            ->assertSeeInOrder(['href="' . route('reports.index') . '"', '<strong>Report closed</strong>', "<p>$message</p>"], false);
+        $this->getJson('/api/notifications')->assertJsonPath('0.message', $message);
     }
 
     public function test_a_refused_report_shows_why_and_keeps_the_text(): void

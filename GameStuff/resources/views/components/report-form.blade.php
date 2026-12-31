@@ -33,8 +33,8 @@
             <p class="form-errors" id="descriptionError"></p>
         </div>
         <div>
-            <label class="filter-label" for="image">Screenshot or other image</label>
-            <input type="file" class="filter-input" id="image" name="image" accept="image/jpeg,image/png,image/gif" required
+            <label class="filter-label" for="image">Screenshot or other image (optional)</label>
+            <input type="file" class="filter-input" id="image" name="image" accept="image/jpeg,image/png,image/gif"
                 aria-describedby="imageHint imageError" data-error="Please select an image">
             <p class="muted" id="imageHint">JPG, PNG or GIF, 2 MB at most.</p>
             <p class="form-errors" id="imageError" role="alert"></p>
@@ -47,7 +47,7 @@
     </form>
 </div>
 
-<x-modal id="reportSent" title="Report sent" :data-next="$reportedUser ? route('user.dashboard') : null">
+<x-modal id="reportSent" title="Report sent" :data-next="$reportedUser ? route('user.dashboard') : route('reports.index')">
     <p id="reportMessage"></p>
     <div class="modal-buttons">
         <button type="button" class="modal-btn primary" onclick="this.closest('dialog').close()">OK</button>
@@ -84,7 +84,7 @@
     });
 
     reportSent.addEventListener('close', () => {
-        if (reportSent.dataset.next) location.href = reportSent.dataset.next;
+        location.href = reportSent.dataset.next;
     });
 
     reportForm.addEventListener('submit', async (e) => {

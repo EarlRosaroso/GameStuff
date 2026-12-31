@@ -252,6 +252,16 @@
                             <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
                         </a>
                     `;
+                } else if (n.type === 'report_closed') {
+                    content = `
+                        <a href="/reports" class="notif-link" data-type="report_closed">
+                            <div class="notification-type report_closed">REPORT CLOSED • NEW</div>
+                            <div class="notification-content">
+                                ${getValue('message')}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
                 } else if (n.type === 'system') {
                     const message = getValue('message', 'System announcement.');
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Report extends Model
 {
@@ -37,6 +38,11 @@ class Report extends Model
         'image_url',
         'status',
     ];
+
+    public static function typeLabel(string $type): string
+    {
+        return self::TYPES[$type] ?? Str::limit(Str::ucfirst(str_replace('_', ' ', $type)), 40);
+    }
 
     // Relationship: Report belongs to the reporting User
     public function user()
