@@ -37,7 +37,7 @@ class MessagePagesTest extends CoinTestCase
     /** The messages in the list, without the templates: class, name, text and time */
     private function bubbles(string $main): array
     {
-        preg_match_all('/<div class="bubble (\w+)">(.*?)<\/div>/s', strstr($main, '<template', true), $bubbles, PREG_SET_ORDER);
+        preg_match_all('/<div class="bubble (\w+)"[^>]*>(.*?)<\/div>/s', strstr($main, '<template', true), $bubbles, PREG_SET_ORDER);
 
         return array_map(function ($bubble) {
             preg_match('/<\/span>([^<]*)<\/a>\s*<p class="bubble-text">([^<]*)<\/p>\s*<p class="bubble-time">(.*?)<\/p>/s', $bubble[2], $parts);
@@ -71,6 +71,64 @@ class MessagePagesTest extends CoinTestCase
         $this->assertStringNotContainsString('No messages yet', $main);
         $this->assertStringContainsString('for="messageInput"', $main);
         $this->assertStringContainsString('<a class="seller" href="' . e(route('profile.public', $other->username)) . '"', $main);
+    }
+
+    public function test_the_chat_loads_the_latest_messages_first(): void
+    {
+        [$user, $other] = [$this->user(), $this->user()];
+        $url = "/user/{$other->id}/message";
+        for ($i = 1; $i <= 50; $i++) {
+            $this->message($i % 2 ? $user : $other, $i % 2 ? $other : $user, "m$i");
+        }
+        $texts = fn (string $main) => array_column($this->bubbles($main), 2);
+
+        $main = $this->page($url, $user);
+        $this->assertCount(50, $texts($main));
+        $this->assertStringNotContainsString('id="olderBtn"', $main);
+        $this->assertStringNotContainsString('Refresh', $main);
+
+        $this->message($other, $user, 'm51');
+        $main = $this->page($url, $user);
+        $this->assertSame(array_map(fn ($i) => "m$i", range(2, 51)), $texts($main));
+        $this->assertStringContainsString('id="olderBtn"', $main);
+    }
+
+    public function test_older_and_missed_messages_are_read_without_being_marked_seen(): void
+    {
+        [$user, $other, $third] = [$this->user(), $this->user(), $this->user()];
+        $url = "/user/{$other->id}/messages";
+        $this->get($url)->assertRedirect(route('login'));
+        $this->getJson($url)->assertUnauthorized();
+
+        // Other people's messages before, between and after theirs
+        $others = function () use ($user, $other, $third) {
+            $this->message($third, $user, 'not this chat');
+            $this->message($other, $third, 'not yours');
+            $this->message($third, $other, 'not yours either');
+        };
+        $others();
+        for ($i = 1; $i <= 120; $i++) {
+            $this->message($other, $user, "m$i");
+            if ($i % 40 === 0) {
+                $others();
+            }
+        }
+        $ids = Message::where('sender_id', $other->id)->where('receiver_id', $user->id)->orderBy('id')->pluck('id');
+        $load = function (string $query) use ($user, $url) {
+            $data = $this->actingAs($user->fresh())->getJson("$url?$query")->assertOk()->json();
+
+            return [array_column($data['messages'], 'text'), $data['more']];
+        };
+        $range = fn (int $from, int $to) => array_map(fn ($i) => "m$i", range($from, $to));
+
+        $this->assertSame([$range(71, 120), true], $load(''));
+        $this->assertSame([$range(21, 70), true], $load("before={$ids[70]}"));
+        $this->assertSame([$range(1, 20), false], $load("before={$ids[20]}"));
+        $this->assertSame([$range(1, 50), true], $load('after=0'));
+        $this->assertSame([$range(111, 120), false], $load("after={$ids[109]}"));
+        $this->assertSame([[], false], $load("after={$ids[119]}"));
+        $this->actingAs($user)->getJson("$url?after=x")->assertStatus(422);
+        $this->assertSame(0, Message::whereNotNull('seen_at')->count());
     }
 
     /** The rows of the messages page: link, name, tag, text and time */

@@ -27,6 +27,49 @@ class MessageController extends Controller
         return view('user.messages', compact('conversations', 'messages'));
     }
 
+    /** Read only: history and the messages missed while disconnected */
+    public function history(Request $request, User $user)
+    {
+        $data = $request->validate(['before' => 'nullable|integer', 'after' => 'nullable|integer']);
+
+        return response()->json($this->conversation($user, $data['before'] ?? null, $data['after'] ?? null));
+    }
+
+    /** Up to 50 messages with this person, oldest first, and whether there are more in that direction */
+    private function conversation(User $user, ?int $before = null, ?int $after = null): array
+    {
+        $me = auth()->id();
+
+        // Grouped, so that the id conditions apply to both directions
+        $messages = Message::where(fn ($query) => $query
+                ->where(fn ($sent) => $sent->where('sender_id', $me)->where('receiver_id', $user->id))
+                ->orWhere(fn ($received) => $received->where('sender_id', $user->id)->where('receiver_id', $me)))
+            ->when($before !== null, fn ($query) => $query->where('id', '<', $before))
+            ->when($after !== null, fn ($query) => $query->where('id', '>', $after))
+            ->orderBy('id', $after === null ? 'desc' : 'asc')
+            ->limit(51)
+            ->get();
+        $page = $messages->take(50);
+
+        return [
+            'messages' => ($after === null ? $page->reverse() : $page)->values()->map(function ($msg) use ($me) {
+                $mine = $msg->sender_id == $me;
+                $created = \Carbon\Carbon::parse($msg->created_at);
+                $day = $created->isToday() ? 'Today' : ($created->isYesterday() ? 'Yesterday' : $created->format('M d'));
+                $seenAt = $mine && $msg->seen_at ? \Carbon\Carbon::parse($msg->seen_at) : null;
+
+                return [
+                    'id' => $msg->id,
+                    'mine' => $mine,
+                    'text' => $msg->message,
+                    'time' => $day . $created->format(' H:i'),
+                    'seen' => $seenAt ? '· Seen at ' . ($seenAt->isToday() ? 'Today' : $seenAt->format('M d')) . $seenAt->format(' H:i') : '',
+                ];
+            }),
+            'more' => $messages->count() > 50,
+        ];
+    }
+
     public function showChat(User $user)
     {
         $authUser = auth()->user();
@@ -41,13 +84,7 @@ class MessageController extends Controller
             ->whereNull('seen_at')
             ->update(['seen_at' => now()]);
 
-        $messages = Message::where(function ($query) use ($sender, $recipient) {
-            $query->where('sender_id', $sender->id)
-                ->where('receiver_id', $recipient->id);
-        })->orWhere(function ($query) use ($sender, $recipient) {
-            $query->where('sender_id', $recipient->id)
-                ->where('receiver_id', $sender->id);
-        })->orderBy('created_at')->get();
+        ['messages' => $messages, 'more' => $more] = $this->conversation($recipient);
 
         // Block status
         $blockedMe = BlockedUser::where('user_id', $recipient->id)
@@ -65,8 +102,8 @@ class MessageController extends Controller
 
         return view('user.message', [
             'chatUser' => $recipient,
-            'authUserId' => $sender->id,
             'messages' => $messages,
+            'more' => $more,
             'blockedMe' => $blockedMe,           // recipient blocked me
             'blockedByMe' => $blockedByMe,       // I blocked recipient
             'senderIsMuted' => $senderIsMuted    // disables input if I'm muted
