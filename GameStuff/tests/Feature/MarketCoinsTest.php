@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\MarketItem;
 use App\Models\MarketTransaction;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
 class MarketCoinsTest extends CoinTestCase
@@ -40,6 +42,19 @@ class MarketCoinsTest extends CoinTestCase
         $this->assertSame($total, $this->totalCoins());
         $this->assertSame(['completed'], $this->statuses($item));
         $this->assertSame('delivered', $item->fresh()->bot_status);
+    }
+
+    public function test_buying_contacts_only_the_bot(): void
+    {
+        $broadcasts = [];
+        Event::listen('*', function ($name, $payload) use (&$broadcasts) {
+            if (($payload[0] ?? null) instanceof ShouldBroadcast) $broadcasts[] = $name;
+        });
+
+        $this->buy($this->user(100), $this->marketItem($this->user(), 70))->assertOk();
+
+        $this->assertSame([], $broadcasts);
+        $this->assertSame(['http://localhost:3001/send-offer'], Http::recorded()->map(fn ($pair) => $pair[0]->url())->all());
     }
 
     public function test_the_same_coins_cannot_pay_twice(): void

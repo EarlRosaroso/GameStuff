@@ -997,6 +997,29 @@ test('message: typing, receiving, seen and blocking', async () => {
   assert.deepStrictEqual([page.blockBtn.disabled, input.disabled, page.sendBtn.disabled], [true, true, true]);
 });
 
+test('view-item: the number of viewers, also when the connection drops', () => {
+  const viewerCount = { hidden: true };
+  const [socket, joined] = [{}, []];
+  const run = (window) => vm.runInNewContext(scripts('user/view-item').at(-1).replace('@js($item->id)', '7'), {
+    window, document: { getElementById: (id) => ({ viewerCount })[id] },
+    connectChat: () => ({ on: (event, handler) => { socket[event] = handler; }, emit: (event, data) => joined.push([event, data.itemId]) }),
+  });
+  run({}); // socket.io could not be loaded
+  assert.deepStrictEqual(socket, {});
+
+  run({ io() {} });
+  assert.deepStrictEqual(joined, []);
+  socket.connect();
+  const shown = (count) => { socket['item:viewers']({ count }); return !viewerCount.hidden; };
+  assert.deepStrictEqual([shown(1), shown(2), viewerCount.textContent], [false, true, '2 people viewing this item']);
+  assert.deepStrictEqual([shown(1), shown(3)], [false, true]);
+  socket.disconnect();
+  assert.strictEqual(viewerCount.hidden, true);
+  socket.connect();
+  assert.deepStrictEqual([joined, viewerCount.hidden], [[['item:join', 7], ['item:join', 7]], true]);
+  assert.strictEqual(shown(2), true);
+});
+
 function notificationsPage(...rows) {
   const items = rows.map(([type, unread], id) => {
     const parts = { a: element() };

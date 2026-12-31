@@ -169,10 +169,11 @@ test('no input from a browser can stop the server', async () => {
   const values = [{ toString: 1, valueOf: 1 }, [], [[1]], null, '1', 'x', 1.5, 1e300, true];
   for (const value of values) {
     client.emit('chat:join', { otherUserId: value });
+    client.emit('item:join', { itemId: value });
     client.emit('auction:join', { auctionId: value });
-    for (const event of ['chat:join', 'auction:join', 'chat:typing', 'chat:stop_typing', 'error', 'unknown']) client.emit(event, value);
+    for (const event of ['chat:join', 'item:join', 'auction:join', 'chat:typing', 'chat:stop_typing', 'error', 'unknown']) client.emit(event, value);
   }
-  for (const event of ['chat:join', 'auction:join', 'chat:typing', 'error']) client.emit(event);
+  for (const event of ['chat:join', 'item:join', 'auction:join', 'chat:typing', 'error']) client.emit(event);
   await settle();
   assert.deepStrictEqual(client.events, []); // none of them joined a room
 
@@ -259,6 +260,31 @@ test('guests watch auctions but cannot announce bids or results', async () => {
     ['auction_finished', { auctionId: 9 }],
     ['auction:userLeft', { auctionId: '9', username: 'Guest' }],
   ]);
+});
+
+test('an item page shows how many people view it, and nothing about who they are', async () => {
+  const ann = await connect(chatToken({ id: 1, username: 'ann' }));
+  const bob = await connect(chatToken({ id: 2, username: 'bob' }));
+  const bobSocket = sockets.at(-1);
+  const bobTab = await connect(chatToken({ id: 2, username: 'bob' }));
+  const bobTabSocket = sockets.at(-1);
+  const guest = await connect();
+  // The messages that ann gets because of the action
+  const sees = async (action) => { ann.events.length = 0; action(); await settle(); return ann.events; };
+  const count = (number) => [['item:viewers', { count: number }]];
+
+  assert.deepStrictEqual(await sees(() => ann.emit('item:join', { itemId: 5 })), count(1));
+  assert.deepStrictEqual(await sees(() => guest.emit('item:join', { itemId: 5, userId: 3 })), []);
+  assert.deepStrictEqual(await sees(() => bob.emit('item:join', { itemId: 5, userId: 3, username: 'eve' })), count(2));
+  assert.deepStrictEqual(await sees(() => bobTab.emit('item:join', { itemId: 5 })), count(2));
+  assert.deepStrictEqual(await sees(() => bobSocket.close()), count(2)); // his other tab is still open
+
+  bobTab.events.length = 0;
+  assert.deepStrictEqual(await sees(() => bobTab.emit('item:join', { itemId: 6 })), count(1));
+  assert.deepStrictEqual(bobTab.events, count(1)); // only the item he moved to
+  assert.deepStrictEqual(await sees(() => bobTab.emit('item:join', { itemId: 5 })), count(2));
+  assert.deepStrictEqual(await sees(() => bobTabSocket.close()), count(1));
+  assert.deepStrictEqual(guest.events, []);
 });
 
 for (const [file, port, report] of [
