@@ -16,7 +16,7 @@ class CashOutController extends Controller
      */
     public function adminView()
     {
-        $requests = CashOutRequest::with('user')->latest()->get();
+        $requests = CashOutRequest::with('user')->latest()->latest('id')->get();
         return view('admin.view-cashouts', compact('requests'));
     }
 

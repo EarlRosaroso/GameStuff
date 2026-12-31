@@ -49,7 +49,7 @@
                         <td data-label="ID">#{{ $topup->id }}</td>
                         <td data-label="Amount">PHP {{ number_format($topup->amount, 2) }}</td>
                         <td data-label="GSCoins"><x-coin :amount="$topup->gs_coins ?? 0" /></td>
-                        <td data-label="Payment method">{{ ['gcash' => 'GCash', 'paypal' => 'PayPal'][strtolower($topup->payment_method)] ?? ucfirst($topup->payment_method) }}</td>
+                        <td data-label="Payment method">{{ $topup->methodLabel() }}</td>
                         <td data-label="Status">{{ ['success' => 'Completed', 'completed' => 'Completed', 'pending' => 'Pending'][$topup->status] ?? 'Failed' }}</td>
                         <td data-label="Date">{{ $topup->created_at?->format('M j, Y g:i A') ?? 'Unknown' }}</td>
                     </tr>

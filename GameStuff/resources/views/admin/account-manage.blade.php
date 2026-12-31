@@ -87,17 +87,7 @@
             </tbody>
         </table>
 
-        @if ($users->hasPages())
-            <nav class="nav-row" aria-label="Pages">
-                @if (!$users->onFirstPage())
-                    <a class="nav-btn" href="{{ $users->previousPageUrl() }}" rel="prev">Previous</a>
-                @endif
-                <span class="back-link">Page {{ $users->currentPage() }} of {{ $users->lastPage() }}</span>
-                @if ($users->hasMorePages())
-                    <a class="nav-btn" href="{{ $users->nextPageUrl() }}" rel="next">Next</a>
-                @endif
-            </nav>
-        @endif
+        <x-page-links :pages="$users" />
 
         <x-modal id="ban" title="Ban user">
             <p id="banUser"></p>

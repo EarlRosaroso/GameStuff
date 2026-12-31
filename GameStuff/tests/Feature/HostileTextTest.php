@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\AuctionBid;
 use App\Models\AuctionTransaction;
+use App\Models\CashOutRequest;
 use App\Models\MarketTransaction;
 use App\Models\Message;
 use App\Models\Notification;
 use App\Models\Report;
+use App\Models\TopUp;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +62,8 @@ class HostileTextTest extends CoinTestCase
         Report::create(['user_id' => $hostile->id, 'reported_user_id' => $hostile->id, 'type' => self::HOSTILE, 'description' => self::HOSTILE, 'status' => 0]);
         MarketTransaction::create(['market_item_id' => $market->id, 'buyer_id' => $user->id, 'seller_id' => $hostile->id, 'price' => 1, 'status' => 'completed']);
         AuctionTransaction::create(['auction_item_id' => $auction->id, 'buyer_id' => $user->id, 'seller_id' => $hostile->id, 'price' => 1, 'status' => 'completed']);
+        TopUp::create(['user_id' => $hostile->id, 'amount' => 100, 'gs_coins' => 100, 'payment_method' => self::HOSTILE, 'status' => 'completed']);
+        CashOutRequest::create(['user_id' => $hostile->id, 'amount' => 100, 'gcash_number' => '09123456789', 'status' => 'pending']);
         foreach ([$user, $admin] as $receiver) {
             foreach (['system', 'user_report', 'message'] as $type) {
                 Notification::create(['user_id' => $receiver->id, 'type' => $type, 'is_read' => false,
@@ -79,7 +83,8 @@ class HostileTextTest extends CoinTestCase
             [$hostile, ['/market-listings', '/user/auction-listings', '/user/profile']],
             [$admin, [
                 '/admin/accounts', '/admin/reports', '/system-announcements', '/admin/gamestuff-inventory',
-                '/admin/user-transactions', '/notifications',
+                '/admin/user-transactions', '/admin/user-transactions?type=auction', '/view-topup-reports', '/view-topup-stats',
+                '/admin/cashouts', '/notifications',
             ]],
         ];
         foreach ($pages as [$viewer, $uris]) {

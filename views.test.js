@@ -1099,6 +1099,20 @@ test('admin/account-manage: only the bans of the user can be reversed, and one m
   assert.deepStrictEqual(send(), [false, '']);
 });
 
+test('admin/view-cashouts: a decision is sent only after a yes to its own question', () => {
+  const forms = ['Approve PHP 100.00 for', 'Reject PHP 200.00 for'].map((text) => ({ ...element(), dataset: { confirm: `${text} ${HOSTILE[0]}?` } }));
+  const { context } = adminPage('admin/view-cashouts', { '[data-confirm]': forms });
+  const asked = [];
+  const send = (form, sure) => {
+    let sent = true;
+    context.confirm = (text) => { asked.push(text); return sure; };
+    form.submit({ target: form, preventDefault() { sent = false; } });
+    return sent;
+  };
+  assert.deepStrictEqual([send(forms[0], false), send(forms[0], true), send(forms[1], false), send(forms[1], true)], [false, true, false, true]);
+  assert.deepStrictEqual(asked, [0, 0, 1, 1].map((i) => forms[i].dataset.confirm));
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
 const expressions = [
   // file, the code before the expression, its variables, how often it occurs
