@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\MarketTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\MessageBag;
@@ -156,6 +157,7 @@ class ProfilePagesTest extends CoinTestCase
     {
         $viewer = $this->user2fa();
         $other = tap($this->user())->update(['steam_id' => null]); // without a profile
+        MarketTransaction::create(['market_item_id' => 1, 'buyer_id' => $viewer->id, 'seller_id' => $other->id, 'price' => 5, 'status' => 'completed']);
         $url = '/profile/' . rawurlencode($other->username);
         $private = ['id="edit"', 'id="settings"', '<form', 'viewer@', 'v*****r@', 'second@', 'Aaaaaaaaaa', $other->email];
 

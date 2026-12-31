@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\AuctionBid;
+use App\Models\AuctionTransaction;
+use App\Models\MarketTransaction;
 use App\Models\User;
 use App\Models\UserRating;
 use Illuminate\Testing\TestResponse;
@@ -28,7 +30,9 @@ class ItemPagesTest extends CoinTestCase
             ->assertDontSee('id="buyForm"', false)
             ->assertDontSee('Rate this seller');
 
-        $page = $this->page($this->itemUrl(), $this->user(2000))
+        $buyer = $this->user(2000);
+        $this->purchase($buyer, $seller);
+        $page = $this->page($this->itemUrl(), $buyer)
             ->assertSee('action="' . route('item.buy', $item->id) . '"', false)
             ->assertSee('Balance after purchase: 750 GSCoins')
             ->assertSee('Rate this seller');
@@ -36,6 +40,9 @@ class ItemPagesTest extends CoinTestCase
 
         $page = $this->page($this->itemUrl(), $this->user(1000))
             ->assertSee('250 GSCoins')
+            ->assertSee('4.0/5 (1 rating)')
+            ->assertDontSee('Rate this seller')
+            ->assertDontSee('item-rate-star')
             ->assertSee('href="' . route('topup.page') . '" class="btn"', false);
         $this->assertBuyButton($page, 'Not enough coins', true);
 
@@ -62,6 +69,45 @@ class ItemPagesTest extends CoinTestCase
                 ->assertSee('id="exitCountdown"', false)
                 ->assertDontSee('id="buyForm"', false);
         }
+    }
+
+    public function test_a_buyer_can_rate_the_seller_and_change_the_rating(): void
+    {
+        foreach ([false, true] as $auction) {
+            [$buyer, $seller] = [$this->user(), $this->user()];
+            $this->purchase($buyer, $seller, 'completed', $auction);
+
+            foreach ([2, 5] as $rating) {
+                $this->rate($buyer, $seller, $rating)->assertOk()->assertJson(['success' => true, 'rating' => $rating]);
+                $this->assertSame([$rating], $seller->ratingsReceived()->pluck('rating')->all());
+            }
+        }
+    }
+
+    public function test_only_a_buyer_can_rate_the_seller(): void
+    {
+        [$visitor, $seller] = [$this->user(), $this->user()];
+        $refused = fn () => $this->rate($visitor, $seller, 1)->assertStatus(403)
+            ->assertExactJson(['success' => false, 'message' => 'You can only rate a seller after you buy something from them.']);
+
+        $refused();
+        foreach ([false, true] as $auction) {
+            foreach (['pending', 'failed'] as $status) {
+                $this->purchase($visitor, $seller, $status, $auction);
+                $refused();
+            }
+            $this->purchase($visitor, $this->user(), 'completed', $auction); // from another seller
+            $refused();
+            $this->purchase($this->user(), $seller, 'completed', $auction); // by another buyer
+            $refused();
+            $this->purchase($seller, $visitor, 'completed', $auction); // the other way around
+            $refused();
+        }
+        $this->assertSame(0, $seller->ratingsReceived()->count());
+
+        UserRating::create(['rater_id' => $visitor->id, 'seller_id' => $seller->id, 'rating' => 4]); // from before this rule
+        $refused();
+        $this->assertSame([4], $seller->ratingsReceived()->pluck('rating')->all());
     }
 
     public function test_a_missing_item_shows_a_message(): void
@@ -245,6 +291,19 @@ class ItemPagesTest extends CoinTestCase
         $page = $this->get($url)->assertOk()->assertSee('css/app.css')->assertDontSee('<style', false);
 
         return $withItem && !str_contains($page->getContent(), 'Item Sold') ? $page->assertSee('<dd>Counter-Strike 2</dd>', false) : $page;
+    }
+
+    private function rate(User $rater, User $seller, int $rating): TestResponse
+    {
+        return $this->actingAs($rater)->postJson('/user/rate', ['seller_id' => $seller->id, 'rating' => $rating]);
+    }
+
+    private function purchase(User $buyer, User $seller, string $status = 'completed', bool $auction = false): void
+    {
+        $purchase = ['buyer_id' => $buyer->id, 'seller_id' => $seller->id, 'price' => 5, 'status' => $status];
+        $auction
+            ? AuctionTransaction::create($purchase + ['auction_item_id' => $this->auction($seller)->id])
+            : MarketTransaction::create($purchase + ['market_item_id' => 1]);
     }
 
     private function assertBuyButton(TestResponse $page, string $label, bool $disabled): void

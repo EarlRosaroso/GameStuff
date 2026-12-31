@@ -279,4 +279,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserRating::class, 'seller_id');
     }
+
+    /**
+     * Completed a market or auction purchase from this seller, so they may rate them
+     */
+    public function boughtFrom(User $seller): bool
+    {
+        $purchase = ['buyer_id' => $this->id, 'seller_id' => $seller->id, 'status' => 'completed'];
+
+        return MarketTransaction::where($purchase)->exists() || AuctionTransaction::where($purchase)->exists();
+    }
 }

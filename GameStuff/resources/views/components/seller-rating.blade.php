@@ -21,7 +21,7 @@
         </p>
     </div>
 </div>
-@if (auth()->check() && auth()->id() !== $seller->id)
+@if (auth()->check() && auth()->id() !== $seller->id && auth()->user()->boughtFrom($seller))
     <div role="group" aria-labelledby="rateLabel">
         <p id="rateLabel">Rate this seller:</p>
         <div class="button-row">

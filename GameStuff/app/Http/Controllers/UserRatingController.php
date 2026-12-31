@@ -29,6 +29,13 @@ class UserRatingController extends Controller
             ], 400);
         }
 
+        if (!$rater->boughtFrom(User::findOrFail($sellerId))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You can only rate a seller after you buy something from them.'
+            ], 403);
+        }
+
         // Update existing rating if it exists, otherwise create new
         $rating = UserRating::updateOrCreate(
             ['rater_id' => $rater->id, 'seller_id' => $sellerId],
