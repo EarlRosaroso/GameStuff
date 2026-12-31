@@ -131,7 +131,6 @@
         </div>
     </div>
 
-    <script src="{{ asset('js/escape-html.js') }}"></script>
     <script>
         // Filter modal functions
         function openFilterModal() {
@@ -371,19 +370,15 @@
                 }, 400);
             });
 
+            // Close search results when clicking outside
+            document.addEventListener('click', function(event) {
+                if (!searchBox.contains(event.target) && !searchResults.contains(event.target)) {
+                    searchResults.style.display = 'none';
+                }
+            });
+
             // Helper functions
             function performSearch(query) {
-                console.log(`Searching for: ${query}`);
-                
-                searchResults.innerHTML = `
-                    <div class="result-item">Searching for "${escapeHtml(query)}"...</div>
-                `;
-                searchResults.style.display = 'block';
-                
-                filterItemsBySearch(query);
-            }
-
-            function filterItemsBySearch(query) {
                 const items = document.querySelectorAll('.item-card');
                 let hasMatches = false;
                 
@@ -397,9 +392,9 @@
                     }
                 });
                 
-                if (!hasMatches) {
-                    searchResults.innerHTML = '<div class="result-item">No items found matching your search</div>';
-                }
+                // The matches show in the page itself
+                searchResults.innerHTML = '<div class="result-item">No items found matching your search</div>';
+                searchResults.style.display = hasMatches ? 'none' : 'block';
             }
 
             function showAllItems() {
