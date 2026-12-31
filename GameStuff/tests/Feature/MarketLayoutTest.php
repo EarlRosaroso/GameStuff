@@ -226,6 +226,6 @@ class MarketLayoutTest extends CoinTestCase
         preg_match('/<a href="([^"]+)" class="notif-link" data-type="purchase"/', $this->actingAs($user)->get('/user/dashboard')->getContent(), $link);
 
         $this->get($link[1])->assertOk()->assertViewIs('user.market-history');
-        $this->get('/market-listings/market-history')->assertRedirect(route('user.dashboard')); // used a model that does not exist
+        $this->get('/market-listings/market-history')->assertNotFound(); // used a model that does not exist
     }
 }

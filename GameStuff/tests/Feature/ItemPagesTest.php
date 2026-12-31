@@ -174,7 +174,7 @@ class ItemPagesTest extends CoinTestCase
             $this->postJson("/api/item-view/$action")->assertStatus(405); // only the GET fallback is left there
         }
         foreach (['viewer-count', 'active-viewers'] as $list) {
-            $this->getJson("/api/item-view/$list/1")->assertRedirect(route('user.dashboard')); // the fallback route
+            $this->getJson("/api/item-view/$list/1")->assertNotFound();
         }
     }
 
