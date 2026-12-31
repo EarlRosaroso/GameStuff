@@ -15,7 +15,7 @@ class OneTimeCode
 {
     private const TRIES = 5;       // codes sent and guesses made, each per window
     private const WINDOW = 900;    // 15 minutes
-    private const LIFETIME = 600;  // 10 minutes
+    public const LIFETIME = 600;   // 10 minutes
 
     public const FAILED = 'Invalid or expired verification code. After 5 wrong codes, wait 15 minutes and request a new one.';
     public const THROTTLED = 'Too many codes requested. Please try again in 15 minutes.';

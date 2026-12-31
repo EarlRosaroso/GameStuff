@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Report;
 use App\Models\User;
 use App\Models\Notification;
+use App\Mail\SiteEmail;
 use App\Mail\AdminReportResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -170,12 +171,9 @@ class ReportController extends Controller
             return redirect()->back()->with('error', 'Submitter does not have a valid email.');
         }
 
-        // Send plain text email
         try {
-            Mail::raw($request->message, function ($mail) use ($recipientEmail, $report) {
-                $mail->to($recipientEmail)
-                    ->subject("Response to your report #{$report->id}");
-            });
+            Mail::to($recipientEmail)->send(new SiteEmail("Response to your report #{$report->id}", 'Response to your report', $report->user->username,
+                ["Report #{$report->id}\nType: " . Report::typeLabel($report->type), $request->message]));
         } catch (\Throwable $e) {
             report($e);
 
