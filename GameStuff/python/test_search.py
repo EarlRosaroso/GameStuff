@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import runpy
+import sqlite3
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -64,6 +65,52 @@ class SharedIdTest(unittest.TestCase):
 
     def test_market_and_auction_items_are_both_found_by_the_ai(self):
         self.check_both_are_found('zzzz', ai=rank_all)
+
+
+class DashboardItemsTest(unittest.TestCase):
+    PAST, FUTURE = '2026-01-01 00:00:00', '2026-03-01 00:00:00'
+
+    def search_tables(self, market, auction):
+        """Runs search.py on SQLite tables, so its WHERE rules apply, and returns the names it found."""
+        db = sqlite3.connect(':memory:')
+        db.row_factory = lambda cursor, row: {column[0]: value for column, value in zip(cursor.description, row)}
+        db.create_function('NOW', 0, lambda: '2026-02-01 00:00:00')
+        columns = 'id INTEGER PRIMARY KEY, name, tags, rarity, appid DEFAULT 570, bot_status, trade_locked_until'
+        db.execute(f'CREATE TABLE market_items ({columns}, price DEFAULT 100)')
+        db.execute(f'CREATE TABLE auction_items ({columns}, starting_bid DEFAULT 100, listing_status)')
+        db.executemany('INSERT INTO market_items (id, name, bot_status, trade_locked_until) VALUES (?, ?, ?, ?)',
+                       [(id, *row) for id, row in enumerate(market, 1)])
+        db.executemany('INSERT INTO auction_items (id, name, bot_status, trade_locked_until, listing_status) VALUES (?, ?, ?, ?, ?)',
+                       [(id, *row) for id, row in enumerate(auction, 101)])
+
+        conn = mock.Mock(**{'cursor.return_value': db.cursor()})
+        out = io.StringIO()
+        with contextlib.closing(db), \
+                mock.patch('mysql.connector.connect', return_value=conn), \
+                mock.patch('requests.post', side_effect=requests.exceptions.ConnectionError), \
+                mock.patch('time.sleep'), \
+                mock.patch('sys.argv', ['search.py', 'hook']), \
+                contextlib.redirect_stdout(out):
+            runpy.run_path(SEARCH)
+        return sorted(found['name'] for found in json.loads(out.getvalue()))
+
+    def test_listed_items_are_found(self):
+        market = [('Hook held', 'holding', self.PAST), ('Hook trading', 'trading', self.PAST)]
+        auction = [('Hook open auction', 'holding', self.PAST, 1)]
+        self.assertEqual(self.search_tables(market, auction), ['Hook held', 'Hook open auction', 'Hook trading'])
+
+    def test_trade_locked_items_are_not_found(self):
+        market = [('Hook locked', 'holding', self.FUTURE), ('Hook without a date', 'holding', None)]
+        auction = [('Hook locked auction', 'holding', self.FUTURE, 1), ('Hook auction without a date', 'holding', None, 1)]
+        self.assertEqual(self.search_tables(market, auction), [])
+
+    def test_closed_auctions_are_not_found(self):
+        self.assertEqual(self.search_tables([], [('Hook closed', 'holding', self.PAST, 0)]), [])
+
+    def test_items_with_another_status_are_not_found(self):
+        market = [('Hook pending', 'pending', self.PAST)]
+        auction = [('Hook trading auction', 'trading', self.PAST, 1)]
+        self.assertEqual(self.search_tables(market, auction), [])
 
 
 if __name__ == '__main__':

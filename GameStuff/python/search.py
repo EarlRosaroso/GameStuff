@@ -77,7 +77,8 @@ def connect_db():
             host=DB_HOST,
             user=DB_USER,
             password=DB_PASSWORD,
-            database=DB_NAME
+            database=DB_NAME,
+            time_zone='+08:00' # Same as the web app (Asia/Manila), so NOW() matches its trade lock times
         )
         return conn, conn.cursor(dictionary=True)
     except mysql.connector.Error as e:
@@ -98,21 +99,23 @@ query = sys.argv[1].strip()
 
 # --- STEP 1: Fetch and Unify Items from both tables ---
 
-# Helper function to fetch and tag items
+# Helper function to fetch and tag the items the dashboard shows (same rules as DashboardController)
 def fetch_and_tag(table_name, item_type):
     try:
         if item_type == 'market':
             # Market items have 'price', alias 'price' as 'cost_value'
             cost_column = 'price'
+            listed = "bot_status IN ('holding','trading')"
         else:
             # Auction items have 'starting_bid', alias 'starting_bid' as 'cost_value'
             cost_column = 'starting_bid'
+            listed = "bot_status = 'holding' AND listing_status = 1"
 
         # Select standard columns, and alias the relevant cost column as 'cost_value'
         cursor.execute(f"""
             SELECT id, name, tags, rarity, appid, {cost_column} as cost_value
             FROM {table_name}
-            WHERE bot_status NOT IN ('delivered','returned')
+            WHERE {listed} AND trade_locked_until < NOW()
         """)
         fetched_items = cursor.fetchall()
         
