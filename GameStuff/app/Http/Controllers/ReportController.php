@@ -68,8 +68,7 @@ class ReportController extends Controller
         // Handle image
         $imagePath = null;
         if ($request->hasFile('image')) {
-            $path = $request->file('image')->store('reports', 'public');
-            $imagePath = str_replace('public/', '', $path);
+            $imagePath = $request->file('image')->store('reports', 'local'); // not public: only admins may open it
         }
 
         // Create report
@@ -151,6 +150,20 @@ class ReportController extends Controller
     {
         $reports = Report::with(['user', 'reportedUser'])->latest()->get();
         return view('admin.view-reports', compact('reports'));
+    }
+
+    public function image($id)
+    {
+        $path = Report::findOrFail($id)->image_url;
+        $disk = Storage::disk('local');
+        abort_unless($path && $disk->exists($path), 404);
+
+        // Not $disk->response(): PreventBackHistory, which forbids caching, cannot handle streamed responses
+        return response($disk->get($path), 200, [
+            'Content-Type' => $disk->mimeType($path),
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => 'sandbox', // svg was once accepted and can contain scripts
+        ]);
     }
 
     public function respond(Request $request, $id)

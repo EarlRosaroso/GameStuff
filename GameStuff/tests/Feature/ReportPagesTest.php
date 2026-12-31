@@ -76,6 +76,7 @@ class ReportPagesTest extends CoinTestCase
 
     public function test_a_report_is_stored_and_the_admins_are_told(): void
     {
+        Storage::fake('local');
         Storage::fake('public');
         [$user, $other, $admin] = [$this->user(), $this->user(), $this->admin()];
         $send = fn (array $data, array $headers = []) => $this->actingAs($user)->post('/reports', $data + [
@@ -84,7 +85,9 @@ class ReportPagesTest extends CoinTestCase
         $stored = function (string $type, ?int $reported) use ($user, $admin) {
             $report = Report::where('user_id', $user->id)->latest('id')->first();
             $this->assertSame([$type, "About $type", $reported, 0], [$report->type, $report->description, $report->reported_user_id, (int) $report->status]);
-            Storage::disk('public')->assertExists($report->image_url);
+            $this->assertStringStartsWith('reports/', $report->image_url);
+            Storage::disk('local')->assertExists($report->image_url);
+            $this->assertSame([], Storage::disk('public')->allFiles());
             $this->assertSame($report->id, Notification::where(['user_id' => $admin->id, 'type' => 'user_report'])->latest('id')->first()->data['report_id']);
 
             return $report->id;

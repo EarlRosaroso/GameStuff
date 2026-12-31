@@ -62,6 +62,14 @@ class AdminPagesTest extends CoinTestCase
         }
     }
 
+    public function test_the_reports_page_links_to_the_private_image(): void
+    {
+        $report = Report::create(['user_id' => $this->user()->id, 'type' => 'bugs', 'description' => 'x', 'image_url' => 'reports/proof.gif', 'status' => 0]);
+
+        $this->actingAs($this->admin())->get('/admin/reports')->assertDontSee('storage/reports')
+            ->assertSee('<a href="' . route('admin.reports.image', $report->id) . '" target="_blank" rel="noopener">View image</a>', false);
+    }
+
     public function test_a_reply_is_really_sent_or_the_page_says_why_not(): void
     {
         $user = $this->user();
