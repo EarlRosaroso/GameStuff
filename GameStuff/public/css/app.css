@@ -1730,6 +1730,7 @@ form.history-filter {
 
 /* The texts that people or Steam choose */
 .data-table strong,
+.data-table p,
 .data-table a,
 #announcements [data-label='Message'],
 .totals a,

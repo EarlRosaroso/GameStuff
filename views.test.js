@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history)\b[^?]*|(\/admin)?\/reports|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history|cashout\/history)\b[^?]*|(\/admin)?\/reports|#|{{.*}})$/, name);
   }
 }
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'cashout', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -108,9 +108,10 @@ for (const name of ['components/header-script']) {
       { type: 'auction_bid', appid: 730, classid: '1', instanceid: '2', steam_asset_id: '3', created_at: 'x' },
       { type: 'user_report', report_link: 'javascript:alert(1)', created_at: 'x' },
       { type: 'report_closed', message: 'closed', created_at: 'x' },
+      { type: 'cashout', message: 'approved', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history']);
   });
 }
 

@@ -68,6 +68,7 @@
                     'auction_purchase' => ['Auction purchase', route('user.auction-history'), $bag],
                     'user_report' => ['User report', route('admin.reports'), 'M6 21V4h12l-3 4 3 4H6'],
                     'report_closed' => ['Report closed', route('reports.index'), 'M6 21V4h12l-3 4 3 4H6'],
+                    'cashout' => ['Cash-out', route('cashout.history'), 'M12 15V4m-4 4 4-4 4 4M4 20h16'],
                     default => [Str::ucfirst(str_replace('_', ' ', $n->type)), '#', $bell],
                 };
             @endphp

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\CashOutRequest;
+use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -111,11 +112,22 @@ class CashOutController extends Controller
     {
         $validStatuses = ['pending', 'completed', 'rejected'];
 
-        if (!in_array($request->status, $validStatuses)) {
+        if (!in_array($request->status, $validStatuses, true)) {
             return redirect()->back()->with('error', 'Invalid status value.');
         }
 
-        [$type, $message] = DB::transaction(function () use ($request, $id) {
+        // Holds only the field that fits the decision
+        $decision = $request->validate([
+            'reject_reason' => ['exclude_unless:status,rejected', 'required', 'string', 'max:500'],
+            'gcash_reference' => ['exclude_unless:status,completed', 'nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9 -]+$/D'],
+        ], [
+            'reject_reason.required' => 'Please give a reason for the rejection.',
+            'reject_reason.max' => 'The reason can have 500 characters at most.',
+            'gcash_reference.max' => 'The GCash reference can have 50 characters at most.',
+            'gcash_reference.regex' => 'The GCash reference can only have letters, digits, spaces and dashes.',
+        ]);
+
+        [$type, $message] = DB::transaction(function () use ($request, $id, $decision) {
             $cashout = CashOutRequest::lockForUpdate()->findOrFail($id);
 
             // Prevent reprocessing an already finalized request
@@ -133,7 +145,20 @@ class CashOutController extends Controller
                 return ['error', "Locked GS Coins mismatch. Cannot process request #{$id}."];
             }
 
-            $cashout->update(['status' => $request->status]);
+            $cashout->update(['status' => $request->status] + $decision);
+
+            $note = $cashout->decisionNote();
+            Notification::create([
+                'user_id' => $user->id,
+                'type' => 'cashout',
+                'data' => [
+                    'cashout_id' => $cashout->id,
+                    'status' => $cashout->status,
+                    'message' => "Your cash-out #{$cashout->id} of PHP " . number_format($cashout->amount, 2)
+                        . ($cashout->status === 'completed' ? ' was approved.' . ($note ? " {$note}." : '') : " was rejected and your GSCoins were returned. {$note}"),
+                ],
+                'is_read' => false,
+            ]);
 
             if ($request->status === 'completed') {
                 // Deduct locked GS Coins permanently since payout succeeded

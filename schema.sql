@@ -110,6 +110,8 @@ CREATE TABLE `cashout_requests` (
   `gcash_number` varchar(20) NOT NULL,
   `amount` decimal(10,2) NOT NULL,
   `status` enum('pending','completed','rejected') NOT NULL DEFAULT 'pending',
+  `reject_reason` varchar(500) DEFAULT NULL,
+  `gcash_reference` varchar(50) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),

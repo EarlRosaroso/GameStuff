@@ -136,4 +136,18 @@ class MigrationTest extends TestCase
             DB::table('migrations')->delete();
         }
     }
+
+    public function test_migrate_keeps_old_cash_outs_without_a_reason_or_reference(): void
+    {
+        $this->existingDatabase();
+        DB::table('cashout_requests')->insert(['user_id' => User::sole()->id, 'gcash_number' => '09123456789', 'amount' => 100, 'status' => 'rejected']);
+        $old = (array) DB::table('cashout_requests')->sole();
+
+        foreach (['first run', 'repeated after it stopped before it was recorded'] as $run) {
+            $this->assertSame(0, Artisan::call('migrate'));
+
+            $this->assertEquals($old + ['reject_reason' => null, 'gcash_reference' => null], (array) DB::table('cashout_requests')->sole(), $run);
+            DB::table('migrations')->delete();
+        }
+    }
 }
