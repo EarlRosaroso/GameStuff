@@ -271,14 +271,12 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
 
     Route::get('/user/auction-statistics', [AuctionController::class, 'showStatistics'])->name('user.auction-statistics');
 
-    // Fallback for unknown routes inside auth group
-    Route::fallback(function () {
-        return redirect()->route('user.dashboard');
-    });
-
     // Auction view (HTML)
     Route::get('/auction/{id}', [AuctionItemController::class, 'showAuctionById'])->name('auction.show');
 
     // Notifications quick action
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
 });
+
+// Unknown addresses
+Route::fallback(fn () => abort(404));

@@ -163,8 +163,8 @@ class AccessControlTest extends CoinTestCase
     public function test_pending_item_lists_are_gone(): void
     {
         $this->actingAs($this->user());
-        $this->get('/bot/pending-items')->assertRedirect(route('user.dashboard')); // the fallback route
-        $this->getJson('/api/auction-items/pending')->assertRedirect(route('user.dashboard'));
+        $this->get('/bot/pending-items')->assertNotFound();
+        $this->getJson('/api/auction-items/pending')->assertNotFound();
     }
 
     public function test_messages_are_sent_as_the_logged_in_user_and_delivered_by_the_server(): void
@@ -420,7 +420,7 @@ class AccessControlTest extends CoinTestCase
 
     public function test_the_gmail_test_route_is_gone(): void
     {
-        $this->actingAs($this->user())->get('/test-gmail-2fa')->assertRedirect(route('user.dashboard'));
+        $this->actingAs($this->user())->get('/test-gmail-2fa')->assertNotFound();
     }
 
     public function test_the_xendit_demo_pages_and_webhook_are_gone(): void
@@ -428,7 +428,7 @@ class AccessControlTest extends CoinTestCase
         $this->actingAs($this->user());
 
         foreach (['checkout/blade', 'invoice/template', 'invoice/generate', 'invoice/download'] as $page) {
-            $this->get("/xendivel/{$page}")->assertRedirect(route('user.dashboard')); // the fallback route
+            $this->get("/xendivel/{$page}")->assertNotFound();
         }
         foreach (['/pay-with-card', '/pay-with-card-email-invoice', '/pay-via-ewallet', '/xendit/webhook'] as $uri) {
             $this->post($uri, [], ['x-callback-token' => ''])->assertStatus(405); // only the GET fallback is left there
