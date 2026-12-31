@@ -69,6 +69,10 @@ class MarketBuyController extends Controller
                     return ['You must link your Steam account before buying.', null, null];
                 }
 
+                if ($message = $item->tradeLockMessage('buy it')) {
+                    return [$message, null, null];
+                }
+
                 $buyer = User::lockForUpdate()->findOrFail($user->id);
                 $price = $item->price ?? 1;
 

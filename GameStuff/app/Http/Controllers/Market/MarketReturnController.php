@@ -44,6 +44,14 @@ class MarketReturnController extends Controller
             return back()->with('error', 'You must link your Steam account before returning items.');
         }
 
+        // ✅ Steam refuses to trade the item while it is trade-locked
+        if ($message = $item->tradeLockMessage('take it back')) {
+            if ($request->ajax()) {
+                return response()->json(['success' => false, 'message' => $message], 400);
+            }
+            return back()->with('error', $message);
+        }
+
         // ✅ Mark the item as trading, unless it was bought since it was read
         $locked = MarketItem::where('id', $item->id)
             ->where('bot_status', 'holding')

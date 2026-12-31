@@ -239,8 +239,8 @@ class UserListingController extends Controller
             }
 
             // ✅ Must not be trade-locked
-            if ($item->trade_locked_until && \Carbon\Carbon::parse($item->trade_locked_until)->gt(now())) {
-                return back()->with('error', 'Item is still trade-locked and cannot be relisted.');
+            if ($message = $item->tradeLockMessage('relist it')) {
+                return back()->with('error', $message);
             }
 
             // ✅ Must have no bidders

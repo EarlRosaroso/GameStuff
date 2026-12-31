@@ -6,6 +6,7 @@ use App\Models\MarketItem;
 use App\Models\MarketTransaction;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
@@ -154,6 +155,36 @@ class MarketCoinsTest extends CoinTestCase
         $offers = Http::recorded(fn ($request) => str_ends_with($request->url(), '/send-offer'));
         $this->assertSame(['buy'], $offers->map(fn ($pair) => $pair[0]['type'])->all());
         $this->assertCoins($buyer, 60, 40);
+    }
+
+    public function test_a_trade_locked_item_cannot_be_bought_or_returned_until_the_lock_ends(): void
+    {
+        $this->travelTo('2027-01-04 15:00:00');
+        [$seller, $buyer] = [$this->user(), $this->user(100)];
+        [$item, $other] = [$this->marketItem($seller, 40), $this->marketItem($seller, 40)];
+        $item->update(['trade_locked_until' => '2027-01-05 15:00:00']);
+        $other->update(['trade_locked_until' => '2027-01-05 15:00:00']);
+        $ajax = ['X-Requested-With' => 'XMLHttpRequest'];
+
+        foreach ([[$buyer, 'buy', 'buy it'], [$seller, 'return', 'take it back']] as [$user, $route, $action]) {
+            $message = "Steam still has this item trade-locked. You can {$action} after Jan 5, 2027 15:00.";
+            $this->actingAs($user);
+            Cache::flush(); // skip the 3 second cooldown
+            $this->postJson("/item/{$item->id}/{$route}", [], $ajax)->assertStatus(400)
+                ->assertExactJson(['success' => false, 'message' => $message]);
+            Cache::flush();
+            $this->post("/item/{$item->id}/{$route}")->assertRedirect()->assertSessionHas('error', $message);
+        }
+        $this->actingAs($buyer)->postJson("/item/{$item->id}/return", [], $ajax)->assertStatus(404); // not theirs
+
+        Http::assertNothingSent();
+        $this->assertCoins($buyer, 100, 0);
+        $this->assertSame([], $this->statuses($item));
+        $this->assertSame('holding', $item->fresh()->bot_status);
+
+        $this->travelTo('2027-01-05 15:00:00'); // the moment the lock ends
+        $this->buy($buyer, $item)->assertOk();
+        $this->actingAs($seller)->postJson("/item/{$other->id}/return", [], $ajax)->assertOk();
     }
 
     public function test_settling_an_old_unreserved_purchase_never_goes_negative(): void
