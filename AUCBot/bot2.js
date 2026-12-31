@@ -41,6 +41,9 @@ const manager = new TradeOfferManager({
   steam: client,
   community: community,
   language: 'en',
+  savePollData: true,
+  // Each bot has its own folder: on a shared Steam account, neither may report the other's offers to the wrong listing
+  dataDirectory: require('path').join(__dirname, 'steam-data'),
 });
 
 const logOnOptions = {
@@ -328,6 +331,8 @@ function processQueue() {
     // Store metadata for sentOfferChanged
     offer.data("type", type);
     offer.data("db_id", db_id);
+    // Not reported when it cancels: sentOfferChanged does it, and a second report could cancel a later purchase
+    offer.data("cancelTime", 5 * 60 * 1000);
 
     offer.send((err, status) => {
       if (err) {
@@ -338,29 +343,6 @@ function processQueue() {
         return;
       }
       console.log(`✅ Trade offer sent [${type}]:`, status);
-
-      // 🔥 Schedule auto-cancel after 5 minutes
-      const expireMs = 5 * 60 * 1000;
-      setTimeout(() => {
-        manager.getOffer(offer.id, (err, fullOffer) => {
-          if (err) {
-            console.error(`❌ Error fetching offer ${offer.id} for expiry check:`, err);
-            return;
-          }
-
-          if (fullOffer.state === TradeOfferManager.ETradeOfferState.Active) {
-            console.log(`⏰ Offer ${offer.id} expired after 5 min. Cancelling...`);
-            fullOffer.cancel((err) => {
-              if (err) {
-                console.error(`❌ Failed to cancel expired offer ${offer.id}:`, err);
-                return;
-              }
-              // Not reported here: sentOfferChanged does it, and a second report could cancel a later purchase
-              console.log(`🛑 Offer ${offer.id} successfully cancelled due to timeout.`);
-            });
-          }
-        });
-      }, expireMs);
 
       res.json({ success: true, status, type });
       isProcessing = false;
