@@ -141,6 +141,50 @@ class AuctionCoinsTest extends CoinTestCase
         $this->assertCoins($seller, 80, 0);
     }
 
+    public function test_a_bid_above_the_buyout_price_pays_only_the_buyout_price(): void
+    {
+        [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];
+        $item = $this->auction($seller, ['buyout_price' => 80]);
+        $total = $this->totalCoins();
+
+        $this->bid($a, $item, 20)->assertOk();
+        $this->bid($b, $item, 500)->assertOk() // more than the buyer has
+            ->assertJson(['closed' => true, 'amount' => 80, 'gs_coins' => 20, 'locked_gscoins' => 80]);
+
+        $this->assertCoins($a, 100, 0);
+        $this->assertCoins($b, 20, 80);
+        $this->assertEquals(80, $item->fresh()->current_bid);
+        $this->assertEquals([20, 80], $item->bids()->orderBy('id')->pluck('amount')->all());
+        $this->assertEquals([80], AuctionTransaction::where('auction_item_id', $item->id)->pluck('price')->all());
+
+        $amounts = Notification::whereIn('user_id', [$seller->id, $a->id, $b->id])->orderBy('id')->get()
+            ->map(fn ($n) => [$n->type, json_decode($n->data, true)])
+            ->map(fn ($n) => [$n[0], $n[1]['new_amount'] ?? $n[1]['amount']])->all();
+        $this->assertEqualsCanonicalizing([
+            ['auction_bid', 20], ['auction_outbid', 80], ['auction_bid', 80], ['auction_won', 80],
+            ['auction_end_seller', 80], ['auction_lost', 80], ['auction_end', 80], ['auction_end', 80],
+        ], $amounts);
+
+        $this->botReports($item)->assertOk();
+        $this->assertCoins($b, 20, 0);
+        $this->assertCoins($seller, 80, 0);
+        $this->assertSame($total, $this->totalCoins());
+    }
+
+    public function test_a_buyout_price_not_above_the_starting_bid_is_ignored(): void
+    {
+        $seller = $this->user();
+
+        foreach ([80, 100] as $buyout) {
+            $bidder = $this->user(200);
+            $item = $this->auction($seller, ['starting_bid' => 100, 'current_bid' => 100, 'buyout_price' => $buyout]);
+
+            $this->bid($bidder, $item, 150)->assertOk()->assertJson(['closed' => false, 'amount' => 150]);
+            $this->assertCoins($bidder, 50, 150);
+            $this->assertTrue($item->fresh()->is_active);
+        }
+    }
+
     public function test_closing_twice_does_nothing_the_second_time(): void
     {
         [$seller, $a, $b] = [$this->user(), $this->user(100), $this->user(100)];

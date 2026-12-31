@@ -2,6 +2,7 @@
     $user = auth()->user();
     $ended = $item->has_ended;
     $currentBid = (int) ($item->current_bid ?? $item->starting_bid);
+    $buyoutPrice = $item->effective_buyout_price;
 @endphp
 
 <x-layout :title="'Auction: ' . $item->name . ' - GameStuff'">
@@ -70,6 +71,9 @@
                     @endforeach
                 </div>
                 <p class="muted" id="auction-bidHint">Minimum bid: <span id="auction-minBid">{{ number_format($currentBid + 1) }}</span> GSCoins</p>
+                @if ($buyoutPrice)
+                    <p class="muted">A bid of {{ number_format($buyoutPrice) }} GSCoins or more buys the item at once for {{ number_format($buyoutPrice) }} GSCoins.</p>
+                @endif
                 <p class="muted">Placing a bid will lock the entered amount of your GSCoins until you are outbid or win the auction.</p>
                 <label class="check">
                     <input type="checkbox" id="auction-ackCheckbox" autocomplete="off">
@@ -78,6 +82,16 @@
                 <button type="submit" class="btn primary" id="auction-confirmBidBtn" disabled>Place bid</button>
                 <p role="status" id="auction-bidStatus"></p>
             </form>
+
+            @if ($buyoutPrice)
+                <x-modal id="auction-buyoutModal" title="Buy this item now?">
+                    <p>Your bid reaches the buyout price. You will buy <strong>"{{ $item->name }}"</strong> now for <strong>{{ number_format($buyoutPrice) }} GSCoins</strong>, even if you entered more.</p>
+                    <div class="modal-buttons">
+                        <button type="submit" form="auction-bidForm" id="auction-buyoutBtn" class="modal-btn primary">Yes, buy now</button>
+                        <button type="button" class="modal-btn secondary" onclick="this.closest('dialog').close()" autofocus>Cancel</button>
+                    </div>
+                </x-modal>
+            @endif
         @endif
 
         <x-slot:facts>
@@ -85,6 +99,12 @@
                 <dt>Starting bid</dt>
                 <dd><strong class="price"><x-coin />{{ number_format($item->starting_bid) }} <span class="visually-hidden">GSCoins</span></strong></dd>
             </div>
+            @if ($buyoutPrice)
+                <div>
+                    <dt>Buyout price</dt>
+                    <dd><strong class="price"><x-coin />{{ number_format($buyoutPrice) }} <span class="visually-hidden">GSCoins</span></strong></dd>
+                </div>
+            @endif
         </x-slot:facts>
 
         <x-slot:bids>
@@ -116,6 +136,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             const user = @js($user?->only('id', 'username'));
             const auctionId = @json($item->id);
+            const buyoutPrice = @json($buyoutPrice);
             let currentBid = @json($currentBid);
 
             const historyBox = document.getElementById('auction-bidHistory');
@@ -125,6 +146,7 @@
             const amountInput = document.getElementById('auction-bidAmount');
             const ackCheckbox = document.getElementById('auction-ackCheckbox');
             const bidButton = document.getElementById('auction-confirmBidBtn');
+            const buyoutModal = document.getElementById('auction-buyoutModal');
 
             let sending = false;
             let cooldown = 0; // seconds left
@@ -234,8 +256,14 @@
                 if (sending || !ackCheckbox.checked) return;
                 if (cooldown > 0) return showStatus('Please wait for the cooldown to finish before placing another bid.');
 
-                const amount = parseFloat(amountInput.value);
+                let amount = parseFloat(amountInput.value);
                 if (!amount || amount <= 0) return showStatus('Enter a valid amount');
+
+                if (buyoutPrice && amount >= buyoutPrice) {
+                    if (e.submitter?.id !== 'auction-buyoutBtn') return buyoutModal.showModal();
+                    buyoutModal.close();
+                    amount = buyoutPrice; // never more than the dialog said, even if the auction changed since
+                }
 
                 sending = true;
                 updateBidButton();
@@ -268,7 +296,7 @@
                     setCurrentBid(data.amount);
                     startCooldown();
                     bidForm.reset();
-                    showStatus(`Bid placed. ${parseFloat(data.amount).toLocaleString()} GSCoins are now locked.`);
+                    showStatus(`${data.closed ? 'Item bought' : 'Bid placed'}. ${parseFloat(data.amount).toLocaleString()} GSCoins are now locked.`);
                 } catch (err) {
                     showStatus('Network error: ' + err.message);
                 } finally {

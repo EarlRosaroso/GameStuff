@@ -89,7 +89,12 @@ class AuctionBidController extends Controller
                 throw new \Exception("Bid must be higher than the current bid.");
             }
 
-            $isBuyout = $item->buyout_price && $amount >= $item->buyout_price;
+            $buyoutPrice = $item->effective_buyout_price;
+            $isBuyout = $buyoutPrice && $amount >= $buyoutPrice;
+            if ($isBuyout) {
+                $amount = $buyoutPrice;
+            }
+
             $previousBidderId = $item->highest_bidder_id;
             \Log::info('Previous bidder check', ['previous_bidder_id' => $previousBidderId]);
 
