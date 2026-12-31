@@ -146,34 +146,21 @@ def find_all_item_matches(ranked_heroes, item_map):
 def generate_heuristic_summary(top_hero_data):
     """Original Python heuristic fallback summary."""
     if not top_hero_data:
-        return "Analysis complete, but no heroes met the investment criteria."
-        
+        return "No hero data is available."
+
     hero = top_hero_data['hero']
     breakdown = top_hero_data['breakdown']
-    
-    win_rate_percent = f"{breakdown['winRate'] * 100:.2f}%"
-    pick_rate_percent = f"{breakdown['pickRate'] * 100:.2f}%"
-    existing_score = f"{breakdown['existingScore']:.2f}"
-    
-    summary_phrases = []
-    
-    if breakdown['winRate'] > 0.55:
-        summary_phrases.append(f"The top-ranked hero is **{hero}**, driven by a powerful win rate of {win_rate_percent} and a high pick rate of {pick_rate_percent}.")
-    elif breakdown['winRate'] > 0.52:
-        summary_phrases.append(f"The list is spearheaded by **{hero}**, showing strong recent performance with a {win_rate_percent} win rate, suggesting room for price growth.")
-    elif breakdown['pickRate'] > 0.10:
-        summary_phrases.append(f"**{hero}** leads the board with a high visibility pick rate ({pick_rate_percent}), combining strong current performance with an opportunity for future market capitalization.")
-    else:
-        summary_phrases.append(f"The analysis prioritizes high-impact heroes like **{hero}**, focusing on candidates with strong weighted performance.")
-        
-    summary_phrases.append(f"Overall, the list targets high-potential heroes based purely on their current performance metrics for maximum return potential.")
-    
-    return " ".join(summary_phrases)
+
+    return (
+        f"{hero} ranks first by combined win rate and pick rate, "
+        f"with a {breakdown['winRate'] * 100:.2f}% win rate "
+        f"and a {breakdown['pickRate'] * 100:.2f}% pick rate."
+    )
 
 def generate_deepseek_summary(top_hero_data):
     """Uses DeepSeek R1 (via OpenRouter) to generate a textual recommendation summary."""
     if not top_hero_data:
-        return "Analysis complete, but no heroes met the investment criteria."
+        return "No hero data is available."
 
     hero = top_hero_data['hero']
     breakdown = top_hero_data['breakdown']
@@ -189,9 +176,9 @@ def generate_deepseek_summary(top_hero_data):
     }
 
     prompt = f"""
-You are a game investment analyst. Based on the following hero stats, generate
-a short, insightful summary and recommendation suitable for a "AI-powered
-recommendations" section:
+Based on the following hero stats, write a short description of the hero's
+popularity for a "Popular hero items" section. Use plain text with no markup.
+Do not say anything about prices, profit, returns or investing.
 
 {json.dumps(input_data, indent=2)}
     """
