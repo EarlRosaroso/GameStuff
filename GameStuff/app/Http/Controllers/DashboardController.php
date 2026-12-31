@@ -6,6 +6,7 @@ use App\Models\MarketItem;
 use App\Models\AuctionItem;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\File;
 
 class DashboardController extends Controller
 {
@@ -30,86 +31,40 @@ class DashboardController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // === AI-Recommended Items ===
-        $RecommendedItems = collect();
+        // === Popular hero items ===
         $summary = null;
         $jsonPath = base_path('python/recommended_items.json'); // points to your Python output
+        $data = File::exists($jsonPath) ? File::json($jsonPath) : null;
 
-        // Collections to hold item IDs and AI metadata for merging
-        $marketItemIds = [];
-        $auctionItemIds = [];
-        $aiItemMetadata = []; // Stores AI data keyed by item ID, prioritizing the highest rank
+        $updatedAt = rescue(fn () => Carbon::createFromFormat('Y-m-d H:i:s', $data['patch_date'] ?? ''), report: false);
 
-        if (file_exists($jsonPath)) {
-            $jsonData = json_decode(file_get_contents($jsonPath), true);
+        // An old summary describes numbers that no longer hold
+        if (!empty($data['summary']) && $updatedAt?->gte($now->copy()->subDays(30))) {
+            $summary = str_replace('**', '', $data['summary']);
+        }
 
-            // 1. Store the AI-generated summary
-            if (!empty($jsonData['summary'])) {
-                $summary = $jsonData['summary'];
-            }
+        // Best hero rank of each item, by type: market and auction ids overlap
+        $ranks = ['market' => [], 'auction' => []];
 
-            if (!empty($jsonData['recommended_heroes'])) {
-                foreach ($jsonData['recommended_heroes'] as $heroRec) {
-                    $heroName = $heroRec['hero'] ?? 'Unknown Hero';
-                    $rank = $heroRec['investmentRank'] ?? 99; // Default high rank
-                    $breakdown = $heroRec['breakdown'] ?? [];
-                    
-                    // Iterate over ALL recommended items for the current hero
-                    foreach ($heroRec['recommendedItemsList'] as $itemRec) {
-                        $itemId = (string)($itemRec['item_id'] ?? null); // Ensure ID is a string for lookup
-                        $itemType = $itemRec['type'] ?? null;
-                        
-                        if (empty($itemId) || empty($itemType)) {
-                            continue;
-                        }
+        foreach ($data['recommended_heroes'] ?? [] as $heroRec) {
+            $rank = $heroRec['investmentRank'] ?? 99; // Default high rank
 
-                        // Collect IDs based on their type
-                        if ($itemType === 'market') {
-                            $marketItemIds[] = $itemId;
-                        } elseif ($itemType === 'auction') {
-                            $auctionItemIds[] = $itemId;
-                        }
+            foreach ($heroRec['recommendedItemsList'] as $itemRec) {
+                $itemId = $itemRec['item_id'] ?? null;
+                $itemType = $itemRec['type'] ?? null;
 
-                        // Store/Update AI metadata for this item. 
-                        // If the item has already been seen, only update if the current hero's rank is better (lower number).
-                        if (!isset($aiItemMetadata[$itemId]) || $rank < ($aiItemMetadata[$itemId]['ai_investment_rank'] ?? 99)) {
-                             $aiItemMetadata[$itemId] = [
-                                'ai_hero' => $heroName,
-                                'ai_investment_rank' => $rank,
-                                'ai_price' => $itemRec['price'] ?? 0.0,
-                                'ai_breakdown' => json_encode($breakdown),
-                                'ai_recommended_name' => $itemRec['name'] ?? null,
-                            ];
-                        }
-                    }
+                if (!empty($itemId) && isset($ranks[$itemType])) {
+                    $ranks[$itemType][$itemId] = min($rank, $ranks[$itemType][$itemId] ?? $rank);
                 }
-
-                // 2. Pick from the listed items: the file can name items that were sold or returned since
-                $dbItems = $ListedItems->whereIn('id', $marketItemIds)
-                    ->concat($AuctionItems->whereIn('id', $auctionItemIds));
-
-                // 3. Augment DB items with AI metadata and sort
-                $RecommendedItems = $dbItems
-                    // Filter out any DB item that somehow lost its metadata (shouldn't happen, but safe check)
-                    ->filter(fn($item) => isset($aiItemMetadata[$item->id])) 
-                    ->map(function ($item) use ($aiItemMetadata) {
-                        $metadata = $aiItemMetadata[$item->id];
-                        
-                        // Attach the specific AI data
-                        $item->ai_hero = $metadata['ai_hero'];
-                        $item->ai_investment_rank = $metadata['ai_investment_rank'];
-                        $item->ai_price = $metadata['ai_price'];
-                        $item->ai_breakdown = $metadata['ai_breakdown']; 
-                        $item->ai_recommended_name = $metadata['ai_recommended_name'];
-                        
-                        return $item;
-                    })
-                    // Sort the final collection by the hero's investment rank (ascending)
-                    ->sortBy('ai_investment_rank')
-                    ->values(); // Reset keys after sorting
             }
         }
 
-        return view('user.dashboard', compact('user', 'ListedItems', 'AuctionItems', 'RecommendedItems', 'summary'));
+        // Pick from the listed items: the file can name items that were sold or returned since
+        $RecommendedItems = $ListedItems->filter(fn ($item) => isset($ranks['market'][$item->id]))
+            ->concat($AuctionItems->filter(fn ($item) => isset($ranks['auction'][$item->id])))
+            ->sortBy(fn ($item) => $ranks[$item instanceof AuctionItem ? 'auction' : 'market'][$item->id])
+            ->values();
+
+        return view('user.dashboard', compact('user', 'ListedItems', 'AuctionItems', 'RecommendedItems', 'summary', 'updatedAt'));
     }
 }

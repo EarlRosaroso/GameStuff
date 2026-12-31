@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\File;
+
 class MarketLayoutTest extends CoinTestCase
 {
     public function test_market_and_guest_home_use_the_shared_layout(): void
@@ -157,6 +159,65 @@ class MarketLayoutTest extends CoinTestCase
 
         $item->update(['bot_status' => 'delivered']);
         $this->assertSame([], $shown());
+    }
+
+    public function test_a_fresh_summary_shows_as_plain_text_with_its_date(): void
+    {
+        $this->travelTo('2026-03-15 12:00:00');
+        $this->recommendations(['patch_date' => '2026-03-01 10:00:00', 'summary' => '**Pudge** leads <the> board']);
+
+        $this->actingAs($this->user())->get('/user/dashboard')->assertOk()
+            ->assertSee('Updated 1 March 2026')
+            ->assertSee('<p class="recommendation-summary">Pudge leads &lt;the&gt; board</p>', false);
+    }
+
+    public function test_an_old_or_undated_summary_is_hidden(): void
+    {
+        $this->travelTo('2026-03-15 12:00:00');
+        $user = $this->user();
+        $page = function (array $data) use ($user) {
+            $this->recommendations($data + ['summary' => 'Pudge leads the board']);
+
+            return $this->actingAs($user)->get('/user/dashboard')->assertOk()->assertDontSee('Pudge leads the board');
+        };
+
+        $page(['patch_date' => '2026-02-01 10:00:00'])->assertSee('Updated 1 February 2026');
+        foreach ([[], ['patch_date' => 'soon'], ['patch_date' => ['2026-03-01']]] as $data) {
+            $page($data)->assertDontSee('Updated ');
+        }
+    }
+
+    public function test_market_and_auction_items_with_the_same_id_keep_their_own_rank(): void
+    {
+        $listed = ['trade_locked_until' => now()->subDay()];
+        $add = function ($item, int $id) use ($listed) {
+            $item->forceFill($listed + ['id' => $id])->save();
+        };
+        foreach ([900001, 900002] as $id) {
+            $add($this->marketItem($this->user(), 10), $id);
+            $add($this->auction($this->user()), $id);
+        }
+        $hero = fn (int $rank, array ...$items) => [
+            'investmentRank' => $rank,
+            'recommendedItemsList' => array_map(fn ($item) => ['type' => $item[0], 'item_id' => (string) $item[1]], $items),
+        ];
+        $this->recommendations(['recommended_heroes' => [
+            $hero(1, ['auction', 900001]),
+            $hero(2, ['market', 900002]),
+            $hero(3, ['market', 900001]),
+        ]]);
+
+        $shown = $this->actingAs($this->user())->get('/user/dashboard')->assertOk()->viewData('RecommendedItems');
+
+        $this->assertSame(
+            ['AuctionItem 900001', 'MarketItem 900002', 'MarketItem 900001'],
+            $shown->map(fn ($item) => class_basename($item) . ' ' . $item->id)->all()
+        );
+    }
+
+    private function recommendations(array $data): void
+    {
+        File::partialMock()->shouldReceive('json')->once()->with(base_path('python/recommended_items.json'))->andReturn($data);
     }
 
     public function test_the_sale_notification_opens_the_market_history(): void

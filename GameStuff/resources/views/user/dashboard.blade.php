@@ -34,13 +34,17 @@
     <div class="nav-row">
         <a class="nav-btn" id="listed-button" href="#listed" aria-current="page">Market items</a>
         <a class="nav-btn" id="auctions-button" href="#auction">Auction items</a>
-        <a class="nav-btn" id="recommended-button" href="#recommended">Recommended items</a>
+        <a class="nav-btn" id="recommended-button" href="#recommended">Popular hero items</a>
     </div>
 
     <div id="recommended" class="listing-section">
         <div class="listing-header">
-            <h2 class="section-title">AI Recommended Items</h2>
+            <h2 class="section-title">Popular hero items</h2>
         </div>
+
+        @if ($updatedAt)
+            <p class="recommendation-summary">Updated {{ $updatedAt->format('j F Y') }}</p>
+        @endif
 
         @if (!empty($summary))
             <p class="recommendation-summary">{{ $summary }}</p>
@@ -51,8 +55,8 @@
                 <x-item-card :item="$item" />
             @empty
                 <div class="empty-state">
-                    <h3>No Recommendations Yet</h3>
-                    <p>Your AI recommendations will appear here once ready.</p>
+                    <h3>No Popular Hero Items</h3>
+                    <p>No items for popular heroes are listed right now.</p>
                 </div>
             @endforelse
         </div>
