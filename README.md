@@ -33,7 +33,7 @@ Requires PHP, Composer, MySQL/MariaDB (for example XAMPP) and Node.js 20.12 or l
    php artisan migrate
    ```
 
-   If you already have a `gamestuff` database, run the same command. It keeps your tables and data. It only adds missing tables and the `users.original_steam_id` column; it does not update other differences from `schema.sql`.
+   If you already have a `gamestuff` database, run the same command. It keeps your tables and data. It adds missing tables and runs new migrations; it does not fix other differences from `schema.sql`.
 3. Run `npm install` in `ChatServer`, `BNSBot` and `AUCBot`.
 4. In `ChatServer`, `BNSBot` and `AUCBot`, copy `.env.example` to `.env`. In each bot folder, add that bot's Steam login.
 5. Generate one shared secret and put the same value in `INTERNAL_API_TOKEN` in all four `.env` files (`GameStuff`, `ChatServer`, `BNSBot`, `AUCBot`):

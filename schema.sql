@@ -324,6 +324,7 @@ CREATE TABLE `users` (
   `username` varchar(255) NOT NULL,
   `email` varchar(255) NOT NULL,
   `password` varchar(255) NOT NULL,
+  `needs_password` tinyint(1) NOT NULL DEFAULT 0,
   `two_factor_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `two_factor_type` varchar(255) DEFAULT NULL,
   `two_factor_email` varchar(255) DEFAULT NULL,

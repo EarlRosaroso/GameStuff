@@ -84,6 +84,19 @@ class ProfilePagesTest extends CoinTestCase
         $this->assertStringContainsString('name="current_password"', $form());
     }
 
+    public function test_an_account_without_a_password_sets_one_without_the_current_one(): void
+    {
+        $user = tap($this->user())->update(['needs_password' => true]);
+        $form = fn () => strstr(strstr($this->main($this->actingAs($user)->get('/user/profile')), 'account/change-password'), '</form>', true);
+        $this->assertSame(2, substr_count($form(), 'Set password')); // title and button
+        $this->assertStringContainsString('name="new_password"', $form());
+        $this->assertStringNotContainsString('name="current_password"', $form());
+
+        $user->update(['needs_password' => false]);
+        $this->assertSame(2, substr_count($form(), 'Change password'));
+        $this->assertStringContainsString('name="current_password"', $form());
+    }
+
     public function test_an_account_change_ends_with_its_message(): void
     {
         $user = $this->user();

@@ -11,7 +11,7 @@ use App\Services\OneTimeCode;
 
 class AccountController extends Controller
 {
-    private const PENDING = ['pending_change_type', 'pending_change_data', 'pending_change_from', 'pending_change_approved'];
+    private const PENDING = ['pending_change_type', 'pending_change_data', 'pending_change_from', 'pending_change_approved', 'pending_change_first_password'];
 
     /**
      * The code's key and address. The key holds the new address, so its code cannot confirm another one.
@@ -30,16 +30,22 @@ class AccountController extends Controller
     }
 
     /**
-     * Refuse an email change when the address that has to approve it was replaced in another session.
+     * Refuse a change that another session made outdated: the address that has to approve an email change was replaced,
+     * or a password was set after a first one was requested without the current password.
      */
     private function refuseOutdatedChange(User $user)
     {
-        if (session('pending_change_type') !== 'email' || session('pending_change_from', $user->email) === $user->email) {
+        $changed = match (session('pending_change_type')) {
+            'email' => session('pending_change_from', $user->email) !== $user->email ? 'email' : null,
+            'password' => session('pending_change_first_password') && !$user->needs_password ? 'password' : null,
+            default => null,
+        };
+        if (!$changed) {
             return null;
         }
 
         session()->forget(self::PENDING);
-        return redirect()->route('user.profile')->with('error', 'Your account email has changed since this request. Please start again.');
+        return redirect()->route('user.profile')->with('error', "Your account $changed has changed since this request. Please start again.");
     }
 
     /**
@@ -47,15 +53,20 @@ class AccountController extends Controller
      */
     public function changePassword(Request $request)
     {
+        $user = auth()->user();
+        $firstPassword = $user->needs_password;
+
+        if ($firstPassword && $user->hasSteamEmail()) {
+            return back()->with('error', 'Please set a real email address first. We send a code to it to confirm your password.');
+        }
+
         $request->validate([
-            'current_password' => ['required'],
+            'current_password' => [$firstPassword ? 'nullable' : 'required'],
             'new_password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $user = auth()->user();
-
         // 1. Verify current password first
-        if (!Hash::check($request->current_password, $user->password)) {
+        if (!$firstPassword && !Hash::check($request->current_password, $user->password)) {
             return back()->withErrors(['current_password' => 'Current password is incorrect.']);
         }
 
@@ -69,6 +80,7 @@ class AccountController extends Controller
         session([
             'pending_change_type' => 'password',
             'pending_change_data' => Hash::make($request->new_password),
+            'pending_change_first_password' => $firstPassword,
         ]);
 
         try {
@@ -77,7 +89,7 @@ class AccountController extends Controller
                         ->subject('GameStuff Sensitive Account Change Verification');
             });
         } catch (\Exception $e) {
-            session()->forget(['pending_change_type', 'pending_change_data']);
+            session()->forget(self::PENDING);
             return back()->withErrors(['email' => 'Failed to send verification email. Please try again.']);
         }
 
@@ -183,6 +195,7 @@ class AccountController extends Controller
         // Commit the change based on the type
         if ($changeType === 'password') {
             $user->password = $data; // $data is already hashed
+            $user->needs_password = false;
             $user->save();
             $message = 'Password successfully changed and verified!';
         } elseif ($changeType === 'email') {

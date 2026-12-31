@@ -86,14 +86,15 @@
             <section id="settings" class="listing-section">
                 <h2>Account Settings</h2>
                 <div class="columns">
+                    @php($passwordTitle = $user->needs_password ? 'Set password' : 'Change password')
                     @php($forms = [
                         ['Change email', 'account.change-email', 'Update email', [
                             ['new_email', 'new_email', 'email', 'New email', 'email', 'Please enter a valid email address'],
                             ['new_email_confirmation', 'new_email_confirmation', 'email', 'Confirm new email', 'email', 'Please confirm your email address'],
                             ...($user->hasSteamEmail() ? [] : [['current_password_email', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
                         ]],
-                        ['Change password', 'account.change-password', 'Change password', [
-                            ['current_password', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password'],
+                        [$passwordTitle, 'account.change-password', $passwordTitle, [
+                            ...($user->needs_password ? [] : [['current_password', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
                             ['new_password', 'new_password', 'password', 'New password', 'new-password', 'Please enter a new password (minimum 8 characters)'],
                             ['new_password_confirmation', 'new_password_confirmation', 'password', 'Confirm new password', 'new-password', 'Please confirm your new password'],
                         ]],

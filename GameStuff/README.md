@@ -20,7 +20,7 @@ The schedules close expired auctions hourly, unlock tradable items hourly, close
 
 ## Database
 
-Create an empty MySQL/MariaDB database, configure it in `.env` and run `php artisan migrate`. On an existing database the same command keeps your tables and data. It only adds missing tables; it does not update tables that differ from `../schema.sql`. Use `php artisan storage:link` if public storage links are needed.
+Create an empty MySQL/MariaDB database, configure it in `.env` and run `php artisan migrate`. On an existing database the same command keeps your tables and data. It adds missing tables and runs new migrations; it does not fix other differences from `../schema.sql`. Use `php artisan storage:link` if public storage links are needed.
 
 To change a table, add a new migration and make the same change in `../schema.sql`. A test fails if they differ.
 
