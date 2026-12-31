@@ -87,6 +87,15 @@ class AuctionItem extends Model
     }
 
     /**
+     * Get the buyout price in force, or null
+     */
+    public function getEffectiveBuyoutPriceAttribute()
+    {
+        // A seller can raise the starting bid above an old buyout price
+        return $this->buyout_price > $this->starting_bid ? $this->buyout_price : null;
+    }
+
+    /**
      * Get the winner of the auction
      */
     public function getWinnerAttribute()

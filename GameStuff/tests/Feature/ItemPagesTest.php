@@ -111,6 +111,34 @@ class ItemPagesTest extends CoinTestCase
         }
     }
 
+    public function test_an_auction_shows_its_buyout_price_only_when_it_counts(): void
+    {
+        $bidder = $this->user(100);
+        $auction = $this->auction($this->user(), ['buyout_price' => 4500]);
+
+        $this->page($this->auctionUrl(), $bidder)
+            ->assertSeeInOrder(['<dt>Starting bid</dt>', '<dt>Buyout price</dt>', '4,500'], false)
+            ->assertSee('A bid of 4,500 GSCoins or more buys the item at once for 4,500 GSCoins.')
+            ->assertSee('id="auction-buyoutModal"', false)
+            ->assertSee('<strong>4,500 GSCoins</strong>', false)
+            ->assertSee('<button type="submit" form="auction-bidForm" id="auction-buyoutBtn"', false)
+            ->assertSee('const buyoutPrice = 4500;', false);
+
+        $noDialog = fn ($page) => $page->assertDontSee('buys the item at once')->assertDontSee('id="auction-buyoutModal"', false);
+        $noDialog($this->page($this->auctionUrl()))->assertSee('<dt>Buyout price</dt>', false); // a guest
+
+        $auction->update(['listing_status' => 0]);
+        $noDialog($this->page($this->auctionUrl(), $bidder))->assertSee('<dt>Buyout price</dt>', false);
+
+        foreach ([[10, null], [4500, 4500], [5000, 4500]] as [$start, $buyout]) {
+            $auction->update(['listing_status' => 1, 'starting_bid' => $start, 'current_bid' => $start, 'buyout_price' => $buyout]);
+            $noDialog($this->page($this->auctionUrl(), $bidder))
+                ->assertSee('id="auction-bidForm"', false)
+                ->assertDontSee('Buyout price')
+                ->assertSee('const buyoutPrice = null;', false);
+        }
+    }
+
     public function test_an_ended_auction_shows_its_result(): void
     {
         $winner = $this->user(100);

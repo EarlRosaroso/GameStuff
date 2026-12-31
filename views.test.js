@@ -1065,6 +1065,72 @@ test('notifications: the filters', () => {
   assert.deepStrictEqual(show('all'), [['message', 'purchase', ...auctions], false]);
 });
 
+// --- AUCTION PAGE: the whole script runs ---
+function auctionPage(buyoutPrice, signedIn = true) {
+  const ids = {
+    'auction-bidHistory': element(), 'auction-leaderboard-rows': element(), 'auction-current-bid': part(),
+    ...(signedIn && {
+      'auction-bidForm': { ...element(), action: '/bid', querySelectorAll: () => [], reset() { ids['auction-bidAmount'].value = ''; ids['auction-ackCheckbox'].checked = false; } },
+      'auction-bidAmount': { value: '' }, 'auction-ackCheckbox': { ...element(), checked: true }, 'auction-confirmBidBtn': { id: 'auction-confirmBidBtn' },
+      'auction-bidStatus': part(), 'auction-minBid': part(),
+    }),
+    ...(signedIn && buyoutPrice && { 'auction-buyoutModal': { open: false, showModal() { this.open = true; }, close() { this.open = false; } } }),
+  };
+  const page = { ids, requests: [], reply: () => ({ success: true, amount: page.requests.at(-1), closed: page.requests.at(-1) === buyoutPrice }) };
+  vm.runInNewContext(scripts('user/view-auction').at(-1).replace(/@js\(\$user.*?\)\);/, signedIn ? "{ id: 1, username: 'ann' };" : 'null;')
+    .replace('@json($item->id)', '7').replace('@json($buyoutPrice)', JSON.stringify(buyoutPrice)).replace('@json($currentBid)', '10'), {
+    document: { addEventListener: (_, run) => run(), getElementById: (id) => ids[id] ?? null, querySelector: () => ({ content: 'token' }), createElement: element },
+    setInterval() {}, connectChat: () => ({ on() {}, emit() {} }),
+    fetch: async (url, { body }) => {
+      page.requests.push(JSON.parse(body).amount);
+      const data = page.reply();
+      return { ok: data.success, status: 200, text: async () => JSON.stringify(data) };
+    },
+  });
+  page.submit = (id = 'auction-confirmBidBtn') => ids['auction-bidForm'].submit({ submitter: { id }, preventDefault() {} });
+  page.bid = (amount) => { ids['auction-bidAmount'].value = String(amount); return page.submit(); };
+  page.status = () => ids['auction-bidStatus'].textContent;
+  return page;
+}
+
+test('view-auction: a bid below the buyout price, or without one, is sent at once', async () => {
+  for (const [buyoutPrice, amount] of [[80, 79], [null, 5000]]) {
+    const page = auctionPage(buyoutPrice);
+    await page.bid(amount);
+    assert.deepStrictEqual([page.requests, page.ids['auction-buyoutModal']?.open ?? false], [[amount], false]);
+    assert.strictEqual(page.status(), `Bid placed. ${amount.toLocaleString()} GSCoins are now locked.`);
+  }
+  auctionPage(80, false); // a guest has no form
+});
+
+test('view-auction: a bid that reaches the buyout price is sent only after confirming, once', async () => {
+  for (const amount of [80, 500]) {
+    const page = auctionPage(80);
+    const { 'auction-buyoutModal': modal, 'auction-bidAmount': input, 'auction-ackCheckbox': ack } = page.ids;
+    ack.checked = false;
+    await page.bid(amount);
+    assert.strictEqual(modal.open, false);
+
+    ack.checked = true;
+    await page.bid(amount);
+    assert.deepStrictEqual([page.requests, modal.open], [[], true]);
+
+    modal.close(); // Cancel, Escape and a click outside
+    assert.deepStrictEqual([page.requests, input.value], [[], String(amount)]);
+
+    page.reply = () => ({ success: false, message: 'Insufficient GS Coins.' });
+    await page.submit();
+    await page.submit('auction-buyoutBtn');
+    assert.deepStrictEqual([page.requests, modal.open, input.value, page.status()], [[80], false, String(amount), 'Insufficient GS Coins.']);
+
+    page.reply = () => ({ success: true, amount: 80, closed: true });
+    await page.submit(); // asks again
+    assert.deepStrictEqual([page.requests, modal.open], [[80], true]);
+    await Promise.all([page.submit('auction-buyoutBtn'), page.submit('auction-buyoutBtn')]);
+    assert.deepStrictEqual([page.requests, modal.open, page.status()], [[80, 80], false, 'Item bought. 80 GSCoins are now locked.']);
+  }
+});
+
 // --- ADMIN PAGES: the whole script of the page runs ---
 function adminPage(name, lists, elements = {}) {
   const get = (id) => (elements[id] ??= { ...part(), value: '', shown: 0, showModal() { this.shown++; }, reset() {} });
