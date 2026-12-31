@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Mail;
 
 class AdminAccountsTest extends CoinTestCase
@@ -33,5 +35,41 @@ class AdminAccountsTest extends CoinTestCase
         $second->update($expired);
         $this->artisan('app:unban-expired-users')->assertSuccessful();
         $this->assertEquals([0, 0], [$first->fresh()->is_muted, $second->fresh()->is_muted]);
+    }
+
+    public function test_only_expired_bans_are_lifted_every_five_minutes(): void
+    {
+        $bans = fn (User $user) => [(bool) $user->fresh()->is_muted, (bool) $user->fresh()->trade_disabled];
+        $banned = fn ($end) => tap($this->user())->update([
+            'is_muted' => true, 'mute_ends_at' => $end, 'trade_disabled' => true, 'trade_ban_ends_at' => $end,
+        ]);
+        [$expired, $running, $permanent] = [$banned(now()), $banned(now()->addMinute()), $banned(null)];
+
+        $this->artisan('app:unban-expired-users')->assertSuccessful();
+
+        $this->assertSame([[false, false], [true, true], [true, true]], [$bans($expired), $bans($running), $bans($permanent)]);
+        $event = collect(app(Schedule::class)->events())->sole(fn ($event) => str_ends_with($event->command, ' app:unban-expired-users'));
+        $this->assertSame('*/5 * * * *', $event->expression);
+    }
+
+    public function test_two_runs_at_once_send_one_email_per_ban_and_keep_an_extended_ban(): void
+    {
+        // While the first email is sent, an admin extends a ban and a second run starts
+        Mail::shouldReceive('raw')->andReturnUsing(function () use (&$sent, &$extended, &$end) {
+            if (++$sent > 1) return;
+            $extended->update([$end => now()->addDay()]);
+            $this->artisan('app:unban-expired-users')->assertSuccessful();
+        });
+
+        foreach ([['is_muted', 'mute_ends_at'], ['trade_disabled', 'trade_ban_ends_at']] as [$ban, $end]) {
+            [, , $extended] = $users = [$this->user(), $this->user(), $this->user()];
+            foreach ($users as $user) $user->update([$ban => true, $end => now()->subMinute()]);
+
+            $sent = 0;
+            $this->artisan('app:unban-expired-users')->assertSuccessful();
+
+            $this->assertSame(2, $sent, $ban);
+            $this->assertEquals([0, 0, 1], array_map(fn ($user) => $user->fresh()->$ban, $users));
+        }
     }
 }

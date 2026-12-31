@@ -45,11 +45,13 @@ class UnbanExpiredUsers extends Command
         foreach ($expiredMutes as $user) {
             $oldReason = $user->mute_reason; // Capture old reason before update
 
-            $user->update([
+            // Repeat the checks in the update: another run may have lifted it, or an admin extended it, since the read
+            $lifted = User::whereKey($user->id)->where('is_muted', true)->where('mute_ends_at', '<=', $now)->update([
                 'is_muted' => false,
                 'mute_reason' => null,
                 'mute_ends_at' => null,
             ]);
+            if (!$lifted) continue;
             
             // ⭐ Send Mute Lifted Email. A refused address must not keep the other users banned
             $body = "Your account mute has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour communication privileges have been restored.";
@@ -74,11 +76,12 @@ class UnbanExpiredUsers extends Command
         foreach ($expiredTradeBans as $user) {
             $oldReason = $user->trade_ban_reason; // Capture old reason before update
 
-            $user->update([
+            $lifted = User::whereKey($user->id)->where('trade_disabled', true)->where('trade_ban_ends_at', '<=', $now)->update([
                 'trade_disabled' => false,
                 'trade_ban_reason' => null,
                 'trade_ban_ends_at' => null,
             ]);
+            if (!$lifted) continue;
             
             // ⭐ Send Trade Ban Lifted Email
             $body = "Your trade ban has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour trading privileges have been restored.";

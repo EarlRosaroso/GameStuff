@@ -21,8 +21,8 @@ class Kernel extends ConsoleKernel
         // Cancel incomplete listings every 5 minutes
         $schedule->command('items:close-incomplete')->everyFiveMinutes()->withoutOverlapping();
         
-        // ⭐ Lift expired mute and trade bans once per day
-        $schedule->command('app:unban-expired-users')->daily();
+        // ⭐ Lift expired mute and trade bans every 5 minutes
+        $schedule->command('app:unban-expired-users')->everyFiveMinutes();
     }
 
     protected function commands(): void
