@@ -113,6 +113,27 @@ for (const name of ['components/header-script']) {
   });
 }
 
+test('components/header-script: mark all as read', async () => {
+  for (const ok of [true, false]) {
+    const button = { ...element(), innerHTML: 'Mark all as read', disabled: false };
+    const count = { ...part(), textContent: '3' };
+    const list = element();
+    const [sent, later] = [[], []];
+    const context = {
+      console: { log() {}, error() {} }, setTimeout: (run) => later.push(run),
+      document: { getElementById: (id) => ({ markAllRead: button, 'notif-count': count })[id], querySelector: () => list },
+      fetch: async (url, { method }) => { sent.push([method, url, button.innerHTML, button.disabled]); return { ok, status: 500, json: async () => ({}) }; },
+    };
+    vm.runInNewContext(block(view('components/header-script'), 'async function markAllNotificationsAsRead()'), context);
+    await context.markAllNotificationsAsRead();
+    assert.deepStrictEqual(sent, [['POST', '/api/notifications/mark-all-read', 'Marking...', true]]);
+    assert.deepStrictEqual([button.innerHTML, count.textContent, count.classList.contains('hidden'), list.innerHTML.includes('marked as read')],
+      ok ? ['All marked read!', '0', true, true] : ['Failed!', '3', false, false]);
+    later.forEach((run) => run());
+    assert.deepStrictEqual([button.innerHTML, button.disabled], ['Mark all as read', ok]); // after a failure it can be tried again
+  }
+});
+
 test('admin/dashboard: a new report reloads the bell, and the page works without the chat server', () => {
   let loads = 0;
   let receive;
@@ -870,7 +891,7 @@ function part(...names) {
   const list = new Set(names);
   return {
     ...element(), textContent: '', set innerHTML(html) { throw new Error(`HTML written: ${html}`); },
-    classList: { contains: (name) => list.has(name), remove: (name) => list.delete(name), toggle: (name, on) => list[on ? 'add' : 'delete'](name) },
+    classList: { contains: (name) => list.has(name), add: (name) => list.add(name), remove: (name) => list.delete(name), toggle: (name, on) => list[on ? 'add' : 'delete'](name) },
   };
 }
 
@@ -1113,12 +1134,40 @@ test('admin/view-cashouts: a decision is sent only after a yes to its own questi
   assert.deepStrictEqual(asked, [0, 0, 1, 1].map((i) => forms[i].dataset.confirm));
 });
 
+test('admin/gamestuff-inventory: the search updates every section, and the details are plain text', () => {
+  const card = (name, game) => ({ ...part(), querySelectorAll: (selector) => (selector === '.item-name, .tag' ? [name, game] : []).map((textContent) => ({ textContent })) });
+  const section = (id, cards, noMatches) => ({ id, cards, noMatches, querySelectorAll: () => cards, querySelector: () => noMatches });
+  assert.match(view('admin/gamestuff-inventory'), /<div role="status"><p class="empty-state hidden">/); // the script finds the text by this role
+  const sections = [
+    section('marketTradable', [card('AK-47 | Redline', 'Counter-Strike 2'), card('Arcana', ' Dota 2 ')], part('hidden')),
+    section('auctionListed', [card('Karambit', 'Counter-Strike 2')], part('hidden')),
+    section('marketLocked', [], null), // no items at all: it has its own text
+  ];
+  const facts = { ID: 5, 'Listed by': HOSTILE[0] };
+  const button = { ...element(), dataset: { name: HOSTILE[3], details: JSON.stringify(facts) } };
+  const detailsList = { replaceChildren(...rows) { this.rows = rows; } };
+  const { get, context } = adminPage('admin/gamestuff-inventory', { '.listing-section': sections, '[data-details]': [button] }, { detailsList });
+  context.document.createElement = () => ({ ...part(), append(...children) { this.children.push(...children); } });
+
+  const search = (text) => {
+    get('search').value = text;
+    get('search').input();
+    return sections.map(({ id, cards, noMatches }) => [cards.map((item) => !item.classList.contains('hidden')), get(`${id}-count`).textContent, !(noMatches?.classList.contains('hidden') ?? true)]);
+  };
+  assert.deepStrictEqual(search(' redline '), [[[true, false], 1, false], [[false], 0, true], [[], 0, false]]);
+  assert.deepStrictEqual(search('DOTA'), [[[false, true], 1, false], [[false], 0, true], [[], 0, false]]);
+  assert.deepStrictEqual(search(''), [[[true, true], 2, false], [[true], 1, false], [[], 0, false]]);
+
+  for (let i = 0; i < 2; i++) button.click(); // the second time replaces the first
+  assert.deepStrictEqual([get('detailsTitle').textContent, get('details').shown], [HOSTILE[3], 2]);
+  assert.deepStrictEqual(detailsList.rows.map((row) => row.children.map((child) => child.textContent)), Object.entries(facts));
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
 const expressions = [
   // file, the code before the expression, its variables, how often it occurs
   ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
   ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
-  ['admin/gamestuff-inventory', 'emptyState.innerHTML = ', (v) => ({ searchTerm: v }), 1],
   ['guest/dashboard', 'searchResults.innerHTML = ', (v) => ({ query: v }), 2],
 ];
 for (const [name, before, scope, count] of expressions) {

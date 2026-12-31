@@ -12,6 +12,7 @@ use App\Models\Report;
 use App\Models\TopUp;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -71,6 +72,9 @@ class HostileTextTest extends CoinTestCase
             }
         }
         $hostile->update(['is_muted' => 1, 'mute_reason' => self::HOSTILE]);
+        $ids = ['assetid' => self::HOSTILE, 'classid' => self::HOSTILE, 'instanceid' => self::HOSTILE];
+        Http::fake(['steamcommunity.com/inventory/*' => Http::response(['success' => 1, 'assets' => [$ids],
+            'descriptions' => [$ids + ['tradable' => 1, 'market_name' => self::HOSTILE, 'icon_url' => self::HOSTILE, 'type' => self::HOSTILE]]])]);
 
         $this->assertHarmless($this->get('/'), 'guest dashboard');
 
@@ -82,7 +86,7 @@ class HostileTextTest extends CoinTestCase
             ]],
             [$hostile, ['/market-listings', '/user/auction-listings', '/user/profile']],
             [$admin, [
-                '/admin/accounts', '/admin/reports', '/system-announcements', '/admin/gamestuff-inventory',
+                '/admin/accounts', '/admin/reports', '/system-announcements', '/admin/gamestuff-inventory', '/bot-inventory',
                 '/admin/user-transactions', '/admin/user-transactions?type=auction', '/view-topup-reports', '/view-topup-stats',
                 '/admin/cashouts', '/notifications',
             ]],
