@@ -75,18 +75,18 @@ class AuctionBidController extends Controller
             ]);
 
             if ($item->user_id === $user->id) {
-                throw new \Exception("You cannot bid on your own item.");
+                throw new \DomainException("You cannot bid on your own item.");
             }
 
             if (!$item->is_active) {
-                throw new \Exception("This auction is not open for bids.");
+                throw new \DomainException("This auction is not open for bids.");
             }
 
             $currentBid = (int) ($item->current_bid ?? $item->starting_bid);
             \Log::info('Current bid calculated', ['current_bid' => $currentBid]);
 
             if ($amount <= $currentBid) {
-                throw new \Exception("Bid must be higher than the current bid.");
+                throw new \DomainException("Bid must be higher than the current bid.");
             }
 
             $buyoutPrice = $item->effective_buyout_price;
@@ -119,7 +119,7 @@ class AuctionBidController extends Controller
             ]);
 
             if (!$bidder->hasSufficientCoins($amount)) {
-                throw new \Exception("Insufficient GS Coins.");
+                throw new \DomainException("Insufficient GSCoins.");
             }
 
                 // Notify the previous highest bidder
@@ -351,7 +351,11 @@ class AuctionBidController extends Controller
                 'line' => $e->getLine()
             ]);
             
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            // Only these are written for users; anything else can hold SQL or paths
+            $message = $e instanceof \DomainException || $e instanceof \Illuminate\Validation\ValidationException
+                ? $e->getMessage() : 'Your bid could not be placed. Please try again later.';
+
+            return response()->json(['success' => false, 'message' => $message], 422);
         }
     }
 

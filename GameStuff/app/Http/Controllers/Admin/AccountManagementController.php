@@ -71,8 +71,8 @@ class AccountManagementController extends Controller
             ]);
             
             $banApplied = true;
-            $endsAtString = $endsAt ? ' until ' . $endsAt->format('Y-m-d H:i:s') : ' permanently';
-            $emailContent[] = "Your account has been Muted for the following reason: \"{$request->mute_reason}\"{$endsAtString}.";
+            $endsAtString = $endsAt ? 'until ' . $endsAt->format('M j, Y g:i A') : 'permanently';
+            $emailContent[] = "You are muted {$endsAtString}. Reason: {$request->mute_reason}.";
         }
 
         // Trade Ban
@@ -87,13 +87,13 @@ class AccountManagementController extends Controller
             ]);
 
             $banApplied = true;
-            $endsAtString = $endsAt ? ' until ' . $endsAt->format('Y-m-d H:i:s') : ' permanently';
-            $emailContent[] = "Your trading ability has been Banned for the following reason: \"{$request->trade_reason}\"{$endsAtString}.";
+            $endsAtString = $endsAt ? 'until ' . $endsAt->format('M j, Y g:i A') : 'permanently';
+            $emailContent[] = "You are banned from trading {$endsAtString}. Reason: {$request->trade_reason}.";
         }
         
         // ⭐ EMAIL LOGIC FOR APPLY BAN
         if ($banApplied && !empty($emailContent)) {
-            $subject = 'Account Action Notification: Ban Applied';
+            $subject = 'Your GameStuff account was muted or banned from trading';
             $body = implode("\n\n", $emailContent); // Join all ban messages
 
             // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged
@@ -104,7 +104,7 @@ class AccountManagementController extends Controller
         }
         // ⭐ END EMAIL LOGIC
 
-        return back()->with('success', 'Ban/Trade action applied successfully.');
+        return back()->with('success', 'Selected bans have been applied.');
     }
 
     // Reverse Ban
@@ -119,30 +119,30 @@ class AccountManagementController extends Controller
         $banReversed = false;
 
         if (in_array('mute', $banTypes)) {
-            $oldReason = $user->mute_reason; // Capture old reason for email
+            $oldReason = $user->mute_reason ?? 'not given'; // Capture old reason for email
             $user->update([
                 'is_muted' => false,
                 'mute_reason' => null,
                 'mute_ends_at' => null,
             ]);
             $banReversed = true;
-            $emailContent[] = "Your account has been UNBANNED (Mute). The original reason was: \"{$oldReason}\".";
+            $emailContent[] = "You can chat again. An admin lifted your mute. The reason for the mute was: {$oldReason}.";
         }
 
         if (in_array('trade', $banTypes)) {
-            $oldReason = $user->trade_ban_reason; // Capture old reason for email
+            $oldReason = $user->trade_ban_reason ?? 'not given'; // Capture old reason for email
             $user->update([
                 'trade_disabled' => false,
                 'trade_ban_reason' => null,
                 'trade_ban_ends_at' => null,
             ]);
             $banReversed = true;
-            $emailContent[] = "Your trading ability has been UNBANNED (Trade Ban). The original reason was: \"{$oldReason}\".";
+            $emailContent[] = "You can trade again. An admin lifted your trade ban. The reason for the ban was: {$oldReason}.";
         }
 
         // ⭐ EMAIL LOGIC FOR REVERSE BAN
         if ($banReversed && !empty($emailContent)) {
-            $subject = 'Account Action Notification: Ban Reversed';
+            $subject = 'A ban on your GameStuff account was lifted';
             $body = implode("\n\n", $emailContent); // Join all reversal messages
 
             // Send raw text email. The ban is already saved, so a refused address (such as <id>@steam) is only logged

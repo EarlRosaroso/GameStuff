@@ -43,10 +43,10 @@ class TopUpController extends Controller
         ];
 
         $topUps = TopUp::where('user_id', $userId)->latest()->limit(5)->get()
-            ->map(fn ($topUp) => $entry($topUp, 'Top up', ucfirst($topUp->status), $topUp->gs_coins, $topUp->isCompleted() ? '+' : ''));
+            ->map(fn ($topUp) => $entry($topUp, 'Top-up', ucfirst($topUp->status), $topUp->gs_coins, $topUp->isCompleted() ? '+' : ''));
 
         $cashOuts = CashOutRequest::where('user_id', $userId)->latest()->limit(5)->get()
-            ->map(fn ($cashOut) => $entry($cashOut, 'Cash out', $cashOut->status === 'rejected' ? 'Rejected, coins returned' : ucfirst($cashOut->status),
+            ->map(fn ($cashOut) => $entry($cashOut, 'Cash-out', $cashOut->status === 'rejected' ? 'Rejected, coins returned' : ucfirst($cashOut->status),
                 $cashOut->amount, $cashOut->status === 'completed' ? '-' : ''));
 
         $trades = fn ($model, $item) => $model::where(fn ($query) => $query->where('buyer_id', $userId)->orWhere('seller_id', $userId))
@@ -206,7 +206,7 @@ class TopUpController extends Controller
             Log::error('TopUp creation failed: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'Payment creation failed: ' . $e->getMessage()
+                'message' => 'The payment could not be started. Please try again.'
             ], 500);
         }
     }
@@ -287,7 +287,7 @@ class TopUpController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Webhook handling failed: ' . $e->getMessage());
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+            return response()->json(['status' => 'error', 'message' => 'Webhook handling failed.'], 500);
         }
     }
 

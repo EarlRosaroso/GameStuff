@@ -36,7 +36,7 @@ class ForgotPasswordController extends Controller
                 try {
                     Mail::raw("Your GameStuff verification code is: $code", function ($message) use ($user) {
                         $message->to($user->email)
-                                ->subject('GameStuff Verification Code');
+                                ->subject('GameStuff verification code');
                     });
                 } catch (\Exception $e) {
                     \Log::error('Failed to send password reset code', ['user_id' => $user->id, 'error' => $e->getMessage()]);

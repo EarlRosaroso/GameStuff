@@ -55,8 +55,8 @@ class NotificationController extends Controller
                         return [
                             'id' => $notif->id,
                             'type' => $notif->type,
-                            'item_name' => $data['item_name'] ?? 'Unknown Item',
-                            'buyer_username' => $data['buyer_username'] ?? 'Unknown Buyer',
+                            'item_name' => $data['item_name'] ?? 'Unknown item',
+                            'buyer_username' => $data['buyer_username'] ?? 'Unknown buyer',
                             'buyer_id' => $data['buyer_id'] ?? null,
                             'price' => $data['price'] ?? 0,
                             'message' => $data['message'] ?? null,
@@ -70,7 +70,7 @@ class NotificationController extends Controller
                             'bidder' => $data['bidder'] ?? 'Unknown',
                             'bidder_id' => $data['bidder_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'appid' => $data['appid'] ?? null,
                             'classid' => $data['classid'] ?? null,
@@ -83,7 +83,7 @@ class NotificationController extends Controller
                         return [
                             'id' => $notif->id,
                             'type' => $notif->type,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'new_bidder' => $data['new_bidder'] ?? 'Unknown',
                             'new_bidder_id' => $data['new_bidder_id'] ?? null,
@@ -103,7 +103,7 @@ class NotificationController extends Controller
                             'winner' => $data['winner'] ?? 'Unknown',
                             'winner_id' => $data['winner_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
@@ -115,7 +115,7 @@ class NotificationController extends Controller
                             'seller' => $data['seller'] ?? 'Unknown',
                             'seller_id' => $data['seller_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
@@ -127,7 +127,7 @@ class NotificationController extends Controller
                             'winner' => $data['winner'] ?? 'Unknown',
                             'winner_id' => $data['winner_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
@@ -139,7 +139,7 @@ class NotificationController extends Controller
                             'winner' => $data['winner'] ?? 'Unknown',
                             'winner_id' => $data['winner_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
@@ -151,7 +151,7 @@ class NotificationController extends Controller
                             'winner' => $data['winner'] ?? 'Unknown',
                             'winner_id' => $data['winner_id'] ?? null,
                             'amount' => $data['amount'] ?? 0,
-                            'item' => $data['item'] ?? 'Unknown Item',
+                            'item' => $data['item'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
@@ -163,7 +163,7 @@ class NotificationController extends Controller
                             'winner' => $data['buyer_username'] ?? 'Unknown',
                             'winner_id' => $data['buyer_id'] ?? null,
                             'amount' => $data['price'] ?? 0,
-                            'item' => $data['item_name'] ?? 'Unknown Item',
+                            'item' => $data['item_name'] ?? 'Unknown item',
                             'item_id' => $data['item_id'] ?? null,
                             'message' => $data['message'] ?? '',
                             'created_at' => $notif->created_at->toDateTimeString(),
@@ -186,7 +186,7 @@ class NotificationController extends Controller
                             'type' => $notif->type,
                             'report_id' => $data['report_id'] ?? null,
                             'reporter_id' => $data['reporter_id'] ?? null,
-                            'reporter_name' => $data['reporter_name'] ?? 'Unknown User',
+                            'reporter_name' => $data['reporter_name'] ?? 'Unknown user',
                             'report_type' => $data['report_type'] ?? 'Unknown',
                             'report_message' => $data['message'] ?? null, 
                             'report_link' => $data['report_link'] ?? null,
@@ -289,9 +289,11 @@ class NotificationController extends Controller
                 'updated_count' => $updated
             ]);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'error' => $e->getMessage()
+                'error' => 'The notifications could not be marked as read.'
             ], 500);
         }
     }

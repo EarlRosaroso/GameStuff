@@ -41,14 +41,14 @@
 
     @if (!$item)
         <div class="empty-state">
-            <h1>Item Not Found</h1>
+            <h1>Item not found</h1>
             <p>This item is no longer available or doesn't exist.</p>
             <p><a href="{{ $dashboardRoute }}" class="back-link">Back to market</a></p>
         </div>
     @elseif (!$available)
         <div class="empty-state">
             <h1>{{ $item->name }}</h1>
-            <p><strong>Item Sold</strong></p>
+            <p><strong>Item sold</strong></p>
             <p>This item has been sold and is no longer available.</p>
             <p>Redirecting to the market in <span id="exitCountdown">10</span> seconds...</p>
             <p><a href="{{ $dashboardRoute }}" class="back-link">Back to market</a></p>

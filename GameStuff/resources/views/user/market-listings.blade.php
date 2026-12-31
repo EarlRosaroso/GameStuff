@@ -1,4 +1,4 @@
-<x-layout title="My Listings - GameStuff">
+<x-layout title="My listings - GameStuff">
     <h1>My listings</h1>
     <p class="muted">Manage your active and inactive marketplace listings.</p>
 

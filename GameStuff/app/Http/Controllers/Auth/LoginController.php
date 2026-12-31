@@ -137,7 +137,7 @@ class LoginController extends Controller
 
             Mail::send('emails.two-factor-login', ['code' => $code], function ($message) use ($targetEmail) {
                 $message->to($targetEmail)
-                        ->subject('Your Login Verification Code - GameStuff');
+                        ->subject('Your login verification code - GameStuff');
             });
 
             return [true, 'We\'ve sent a verification code to your email. Please enter it to complete login.'];

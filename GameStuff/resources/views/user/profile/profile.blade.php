@@ -37,7 +37,7 @@
                     <dt>Steam profile</dt>
                     <dd>
                         @if ($user->steam_id)
-                            <a href="https://steamcommunity.com/profiles/{{ $user->steam_id }}" target="_blank">View Steam Profile</a>
+                            <a href="https://steamcommunity.com/profiles/{{ $user->steam_id }}" target="_blank">View Steam profile</a>
                         @else
                             Not linked
                         @endif
@@ -58,7 +58,7 @@
             <section id="edit" class="listing-section">
                 <form class="panel" method="POST" action="{{ route('user.profile.update') }}" id="editProfileForm" enctype="multipart/form-data" novalidate>
                     @csrf
-                    <h2>Edit Profile</h2>
+                    <h2>Edit profile</h2>
                     <div>
                         <label class="filter-label" for="profile_picture">Profile picture</label>
                         <input type="file" class="filter-input" id="profile_picture" name="profile_picture" accept="image/jpeg,image/png,image/gif"
@@ -84,7 +84,7 @@
             </section>
 
             <section id="settings" class="listing-section">
-                <h2>Account Settings</h2>
+                <h2>Account settings</h2>
                 <div class="columns">
                     @php($passwordTitle = $user->needs_password ? 'Set password' : 'Change password')
                     @php($forms = [

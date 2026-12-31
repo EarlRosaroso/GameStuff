@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Login Verification Code - GameStuff</title>
+    <title>Login verification code - GameStuff</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -205,34 +205,34 @@
             <div class="logo">
                 <span class="logo-text">🎮 GameStuff</span>
             </div>
-            <h1>Security Verification Required</h1>
+            <h1>Security verification required</h1>
         </div>
         
         <div class="content">
-            <h2>Login Attempt Detected</h2>
+            <h2>Login attempt detected</h2>
             <p>Hello,</p>
             <p>We detected a login attempt to your GameStuff account. If this was you, please use the verification code below to complete your login:</p>
             
             <div class="code-container">
-                <span class="code-label">Verification Code</span>
+                <span class="code-label">Verification code</span>
                 <span class="verification-code">{{ $code }}</span>
                 <span class="code-label">Expires in 10 minutes</span>
             </div>
             
             <div class="device-info">
-                <strong>Login Details</strong>
+                <strong>Login details</strong>
                 <div>Time: {{ now()->format('F j, Y \a\t g:i A') }}</div>
-                <div>IP Address: {{ request()->ip() }}</div>
+                <div>IP address: {{ request()->ip() }}</div>
                 <div>Session: One-time verification</div>
             </div>
             
             <div class="warning">
-                <strong>Security Alert</strong>
+                <strong>Security alert</strong>
                 <p>This code will expire in 10 minutes. If you didn't attempt this login, please secure your account immediately by changing your password and enabling two-factor authentication.</p>
             </div>
             
             <div style="text-align: center; margin-top: 25px;">
-                <span class="security-badge">Secure Authentication</span>
+                <span class="security-badge">Secure authentication</span>
             </div>
         </div>
         

@@ -2,8 +2,8 @@
     <div class="sign-in stack">
         <header class="balance stack">
             <svg class="pile" aria-hidden="true" viewBox="0 0 32 32"><path d="M26 9.8 16 4 5.6 10v12L16 28l10.4-6v-6H17" fill="none" stroke="currentColor" stroke-width="5"/><path d="m16 12.6 3.4 3.4-3.4 3.4-3.4-3.4Z" fill="currentColor"/></svg>
-            <h1>Join our community</h1>
-            <p>Trade, collect, and upgrade your gaming inventory</p>
+            <h1>Create an account</h1>
+            <p>Buy and sell CS2 and Dota 2 items</p>
         </header>
 
         @if (session('status'))

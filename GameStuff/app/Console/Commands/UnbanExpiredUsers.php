@@ -43,7 +43,7 @@ class UnbanExpiredUsers extends Command
         $this->comment("Found {$expiredMutes->count()} expired mute bans.");
         
         foreach ($expiredMutes as $user) {
-            $oldReason = $user->mute_reason; // Capture old reason before update
+            $oldReason = $user->mute_reason ?? 'not given'; // Capture old reason before update
 
             // Repeat the checks in the update: another run may have lifted it, or an admin extended it, since the read
             $lifted = User::whereKey($user->id)->where('is_muted', true)->where('mute_ends_at', '<=', $now)->update([
@@ -54,9 +54,9 @@ class UnbanExpiredUsers extends Command
             if (!$lifted) continue;
             
             // ⭐ Send Mute Lifted Email. A refused address must not keep the other users banned
-            $body = "Your account mute has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour communication privileges have been restored.";
+            $body = "You can chat again. Your mute has ended. The reason for the mute was: {$oldReason}.";
             rescue(fn () => Mail::raw($body, function ($message) use ($user) {
-                $message->to($user->email)->subject('Account Notification: Mute Ban Lifted');
+                $message->to($user->email)->subject('You can chat again on GameStuff');
             }));
             
             $this->line("✅ Mute lifted for User ID: {$user->id} ({$user->name})");
@@ -74,7 +74,7 @@ class UnbanExpiredUsers extends Command
         $this->comment("Found {$expiredTradeBans->count()} expired trade bans.");
         
         foreach ($expiredTradeBans as $user) {
-            $oldReason = $user->trade_ban_reason; // Capture old reason before update
+            $oldReason = $user->trade_ban_reason ?? 'not given'; // Capture old reason before update
 
             $lifted = User::whereKey($user->id)->where('trade_disabled', true)->where('trade_ban_ends_at', '<=', $now)->update([
                 'trade_disabled' => false,
@@ -84,9 +84,9 @@ class UnbanExpiredUsers extends Command
             if (!$lifted) continue;
             
             // ⭐ Send Trade Ban Lifted Email
-            $body = "Your trade ban has been automatically lifted because the ban duration has expired. The original reason for the ban was: \"{$oldReason}\".\n\nYour trading privileges have been restored.";
+            $body = "You can trade again. Your trade ban has ended. The reason for the ban was: {$oldReason}.";
             rescue(fn () => Mail::raw($body, function ($message) use ($user) {
-                $message->to($user->email)->subject('Account Notification: Trade Ban Lifted');
+                $message->to($user->email)->subject('You can trade again on GameStuff');
             }));
             
             $this->line("✅ Trade ban lifted for User ID: {$user->id} ({$user->name})");

@@ -1,8 +1,8 @@
-<x-layout title="Setup Two-Factor Authentication - GameStuff">
+<x-layout title="Set up two-factor authentication - GameStuff">
     <div class="sign-in stack">
         <header class="balance stack">
             <svg class="icon pile" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg>
-            <h1>Setup Two-Factor Authentication</h1>
+            <h1>Set up two-factor authentication</h1>
             <p>Secure your account with email-based verification</p>
             <p id="stepText" role="status">Step 1 of 3</p>
             <ol class="steps">

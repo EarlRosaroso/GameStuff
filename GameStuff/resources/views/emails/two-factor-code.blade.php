@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>Two-Factor Authentication Code - GameStuff</title>
+    <title>Two-factor authentication code - GameStuff</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -205,34 +205,34 @@
             <div class="logo">
                 <span class="logo-text">🎮 GameStuff</span>
             </div>
-            <h1>Two-Factor Authentication Setup</h1>
+            <h1>Two-factor authentication setup</h1>
         </div>
         
         <div class="content">
-            <h2>Security Verification Required</h2>
+            <h2>Security verification required</h2>
             <p>Hello,</p>
             <p>You are setting up two-factor authentication for your GameStuff account. Use the verification code below to complete the setup:</p>
             
             <div class="code-container">
-                <span class="code-label">Verification Code</span>
+                <span class="code-label">Verification code</span>
                 <span class="verification-code">{{ $code }}</span>
                 <span class="code-label">Expires in 10 minutes</span>
             </div>
             
             <div class="device-info">
-                <strong>Setup Details</strong>
+                <strong>Setup details</strong>
                 <div>Time: {{ now()->format('F j, Y \a\t g:i A') }}</div>
-                <div>IP Address: {{ request()->ip() }}</div>
+                <div>IP address: {{ request()->ip() }}</div>
                 <div>Session: Two-factor authentication setup</div>
             </div>
             
             <div class="warning">
-                <strong>Security Alert</strong>
+                <strong>Security alert</strong>
                 <p>This code will expire in 10 minutes. Do not share this code with anyone. If you didn't request two-factor authentication setup, please secure your account immediately by changing your password.</p>
             </div>
             
             <div style="text-align: center; margin-top: 25px;">
-                <span class="security-badge">Secure Authentication</span>
+                <span class="security-badge">Secure authentication</span>
             </div>
         </div>
         

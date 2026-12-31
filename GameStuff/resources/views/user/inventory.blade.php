@@ -3,7 +3,7 @@
     $games = [730 => 'Counter-Strike 2', 570 => 'Dota 2'];
     $link = fn ($game, $page) => '?' . http_build_query(['game' => $game, 'page' => $page] + ($searchTerm ? ['search' => $searchTerm] : []));
 
-    // The messages of the controller hold the app id and sometimes a raw exception, so only the game is shown
+    // The messages of the controller hold the app id, so only the game is shown
     $failedGames = collect($games)->filter(fn ($name, $appid) => Str::contains(implode(' ', $inventoryErrors), "App ID {$appid}"));
 
     $startPage = max(1, min($currentPage - 2, $totalPages - 4));
@@ -13,7 +13,7 @@
     $itemFields = ['steam_asset_id', 'classid', 'instanceid', 'name', 'icon_url', 'appid', 'contextid', 'raw_metadata', 'rarity', 'lore', 'tags'];
 @endphp
 
-<x-layout title="Steam Inventory - GameStuff">
+<x-layout title="Steam inventory - GameStuff">
     <h1>Steam inventory</h1>
     <p class="muted">Only tradable items are shown. Our bots are named GSMarket or GSAuction followed by a number.</p>
 
@@ -401,9 +401,9 @@
                 const endTime = new Date(`${document.getElementById('endTime').value}Z`);
                 const serverNow = Date.now() + {{ now()->offset * 1000 }};
 
-                if (startingBid <= 0) messages.push('Starting Bid must be at least 1.');
-                if (buyoutPrice <= startingBid) messages.push('Buyout Price must be greater than Starting Bid.');
-                if (endTime - serverNow < 8 * 24 * 60 * 60 * 1000) messages.push('Auction End Time must be at least 8 days from now.');
+                if (startingBid <= 0) messages.push('The starting bid must be at least 1.');
+                if (buyoutPrice <= startingBid) messages.push('The buyout price must be greater than the starting bid.');
+                if (endTime - serverNow < 8 * 24 * 60 * 60 * 1000) messages.push('The auction end time must be at least 8 days from now.');
 
                 return messages;
             }

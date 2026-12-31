@@ -37,7 +37,7 @@ class ReportPagesTest extends CoinTestCase
     {
         foreach ([['/reports', $this->user()], ['/reports/create/general', $this->admin()]] as [$url, $user]) {
             $main = $this->page($url, $user);
-            $this->assertSame(['bugs' => 'Bugs', 'listing_problem' => 'Listing Problem', 'purchase' => 'Purchase', 'other' => 'Other'], $this->types($main));
+            $this->assertSame(['bugs' => 'Bugs', 'listing_problem' => 'Listing problem', 'purchase' => 'Purchase', 'other' => 'Other'], $this->types($main));
             $this->assertStringNotContainsString('name="reported_user_id"', $main);
             $this->assertStringContainsString('data-next="' . route('reports.index') . '"', $main);
             $this->assertSame($url === '/reports', str_contains($main, 'You have not sent any reports yet.'));
@@ -53,9 +53,9 @@ class ReportPagesTest extends CoinTestCase
         foreach ([$this->user(), $this->admin()] as $user) {
             $main = $this->page("/reports/create/user?reported_user_id={$other->id}", $user);
             $this->assertSame([
-                'harassment' => 'Harassment / Abuse', 'fraud' => 'Fraud / Scamming', 'spam' => 'Spam / Advertising',
-                'impersonation' => 'Impersonation', 'inappropriate_content' => 'Inappropriate Content',
-                'cheating' => 'Cheating / Exploits', 'threats' => 'Threats / Hate Speech',
+                'harassment' => 'Harassment / abuse', 'fraud' => 'Fraud / scamming', 'spam' => 'Spam / advertising',
+                'impersonation' => 'Impersonation', 'inappropriate_content' => 'Inappropriate content',
+                'cheating' => 'Cheating / exploits', 'threats' => 'Threats / hate speech',
             ], $this->types($main));
             $this->assertSame(1, substr_count($main, 'reported_user_id'));
             $this->assertStringContainsString('name="reported_user_id" value="' . $other->id . '"', strstr($main, '<form'));
@@ -125,7 +125,7 @@ class ReportPagesTest extends CoinTestCase
             $main = $this->page("/reports?user_id={$other->id}", $user);
             preg_match_all('/<li class="news-item">.*?<strong>([^<]*)<.*?class="tag">([^<]*)<.*?· ([^<]*)</s', $main, $rows, PREG_SET_ORDER);
             $this->assertSame([
-                ['Fraud / Scamming', 'Open', 'Mar 10, 2026 12:00 PM'], ['Old &lt;i&gt;type', 'Closed', 'Mar 9, 2026 12:00 PM'],
+                ['Fraud / scamming', 'Open', 'Mar 10, 2026 12:00 PM'], ['Old &lt;i&gt;type', 'Closed', 'Mar 9, 2026 12:00 PM'],
             ], array_map(fn ($row) => array_slice($row, 1), $rows));
             $this->assertSame(1, substr_count($main, '<p>Reported user: &lt;b&gt;Tom</p>'));
             $this->assertStringContainsString('<p>&lt;b&gt;' . str_repeat('x', 147) . '...</p>', $main);
