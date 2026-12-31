@@ -53,6 +53,7 @@ class MarketBuyController extends Controller
             [$error, $item, $transaction] = DB::transaction(function () use ($id, $user) {
                 $item = MarketItem::where('id', $id)
                     ->where('bot_status', 'holding')
+                    ->notTakenDown()
                     ->lockForUpdate()
                     ->first();
 

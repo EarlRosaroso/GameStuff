@@ -36,7 +36,7 @@
                 @if ($item->winner)
                     <p>Congratulations to <strong>{{ $item->winner->username }}</strong> who won this item with a bid of {{ number_format($currentBid) }} GSCoins!</p>
                 @else
-                    <p>No bids were placed.</p>
+                    <p>{{ $item->takedown_reason === null ? 'No bids were placed.' : 'This auction was taken down by an admin.' }}</p>
                 @endif
                 <p class="muted">No further bids can be placed.</p>
             </div>

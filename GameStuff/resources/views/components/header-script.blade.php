@@ -241,6 +241,26 @@
                             <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
                         </a>
                     `;
+                } else if (n.type === 'auction_cancelled') {
+                    content = `
+                        <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_cancelled">
+                            <div class="notification-type auction_cancelled">AUCTION TAKEN DOWN • NEW</div>
+                            <div class="notification-content">
+                                ${getValue('message')}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
+                } else if (n.type === 'listing_taken_down') {
+                    content = `
+                        <a href="${n.listing === 'auction' ? '/user/auction-listings' : '/market-listings'}" class="notif-link" data-type="listing_taken_down">
+                            <div class="notification-type listing_taken_down">LISTING TAKEN DOWN • NEW</div>
+                            <div class="notification-content">
+                                ${getValue('message')}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
                 } else if (n.type === 'user_report') {
                     content = `
                         <a href="/admin/reports" class="notif-link" data-type="user_report">

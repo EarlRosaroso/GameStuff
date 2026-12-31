@@ -66,6 +66,8 @@
                     'auction_closed' => ['Auction closed', route('user.auction-history'), $clock],
                     'auction_end', 'auction_end_seller' => ['Auction ended', route('user.auction-history'), $clock],
                     'auction_purchase' => ['Auction purchase', route('user.auction-history'), $bag],
+                    'auction_cancelled' => ['Auction taken down', $wonItem ? route('auction.show', $wonItem) : route('user.auction-history'), $clock],
+                    'listing_taken_down' => ['Listing taken down', route(($data['listing'] ?? null) === 'auction' ? 'user.auction-listings' : 'user.market-listings'), $bag],
                     'user_report' => ['User report', route('admin.reports'), 'M6 21V4h12l-3 4 3 4H6'],
                     'report_closed' => ['Report closed', route('reports.index'), 'M6 21V4h12l-3 4 3 4H6'],
                     'cashout' => ['Cash-out', route('cashout.history'), 'M12 15V4m-4 4 4-4 4 4M4 20h16'],

@@ -19,6 +19,7 @@ class UserListingController extends Controller
         $activeItems = MarketItem::where('user_id', $user->id)
             ->where('bot_status', 'holding')
             ->where('is_sold', 0)
+            ->notTakenDown()
             ->where(function($q) use ($now) {
                 $q->whereNull('trade_locked_until')
                 ->orWhere('trade_locked_until', '<=', $now);
@@ -26,11 +27,14 @@ class UserListingController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        // Inactive items: trade_locked_until > now
+        // Inactive items: trade_locked_until > now, or taken down by an admin
         $inactiveItems = MarketItem::where('user_id', $user->id)
             ->where('bot_status', 'holding')
             ->where('is_sold', 0)
-            ->where('trade_locked_until', '>', $now)
+            ->where(function($q) use ($now) {
+                $q->where('trade_locked_until', '>', $now)
+                ->orWhereNotNull('takedown_reason');
+            })
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -48,6 +52,7 @@ class UserListingController extends Controller
         try {
             $item = MarketItem::where('id', $id)
                 ->where('user_id', $user->id)
+                ->notTakenDown()
                 ->first();
 
             if (! $item) {
@@ -145,6 +150,7 @@ class UserListingController extends Controller
         try {
             $item = AuctionItem::where('id', $id)
                 ->where('user_id', $user->id)
+                ->notTakenDown()
                 ->first();
 
             if (! $item) {
@@ -165,7 +171,7 @@ class UserListingController extends Controller
 
             // ✅ Allow updating even if listing_status = false (inactive)
             // Bids are compared with current_bid. Checked in the update so a bid cannot slip in
-            AuctionItem::where('id', $item->id)->whereNull('highest_bidder_id')->update([
+            AuctionItem::where('id', $item->id)->notTakenDown()->whereNull('highest_bidder_id')->update([
                 'starting_bid' => (int) $validated['starting_bid'],
                 'current_bid'  => (int) $validated['starting_bid'],
             ]);
@@ -220,6 +226,7 @@ class UserListingController extends Controller
         try {
             $item = AuctionItem::where('id', $id)
                 ->where('user_id', $user->id)
+                ->notTakenDown()
                 ->first();
 
             if (! $item) {
@@ -252,6 +259,7 @@ class UserListingController extends Controller
                 ->where('user_id', $user->id)
                 ->where('listing_status', 0)
                 ->where('processing', 0)
+                ->notTakenDown()
                 ->whereNull('highest_bidder_id')
                 ->update([
                     'listing_status' => 1, // Active

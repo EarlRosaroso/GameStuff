@@ -169,6 +169,17 @@ class NotificationController extends Controller
                             'created_at' => $notif->created_at->toDateTimeString(),
                         ];
 
+                    case 'listing_taken_down':
+                    case 'auction_cancelled':
+                        return [
+                            'id' => $notif->id,
+                            'type' => $notif->type,
+                            'listing' => $data['listing'] ?? null,
+                            'item_id' => $data['item_id'] ?? null,
+                            'message' => $data['message'] ?? null,
+                            'created_at' => $notif->created_at->toDateTimeString(),
+                        ];
+
                     case 'user_report':
                         return [
                             'id' => $notif->id,

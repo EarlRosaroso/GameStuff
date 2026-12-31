@@ -150,4 +150,24 @@ class MigrationTest extends TestCase
             DB::table('migrations')->delete();
         }
     }
+
+    public function test_migrate_keeps_old_listings_on_sale(): void
+    {
+        $this->existingDatabase();
+        $item = ['user_id' => User::sole()->id, 'steam_asset_id' => '1', 'classid' => '2', 'instanceid' => '3', 'name' => 'AK-47', 'appid' => 730, 'contextid' => '2'];
+        DB::table('market_items')->insert($item);
+        DB::table('auction_items')->insert($item + ['starting_bid' => 10, 'end_time' => '2027-01-01 00:00:00']);
+        $rows = fn () => array_map(fn ($table) => (array) DB::table($table)->sole(), ['market_items', 'auction_items']);
+        $old = array_map(fn ($row) => $row + ['takedown_reason' => null], $rows());
+
+        foreach (['first run', 'repeated after it stopped before it was recorded', 'stopped between the tables'] as $run) {
+            $this->assertSame(0, Artisan::call('migrate'));
+
+            $this->assertEquals($old, $rows(), $run);
+            DB::table('migrations')->delete();
+            if ($run !== 'first run') {
+                DB::statement('alter table auction_items drop column takedown_reason');
+            }
+        }
+    }
 }

@@ -202,6 +202,7 @@ public function show(Request $request)
             ->where('classid', $classid)
             ->where('instanceid', $instanceid)
             ->where('steam_asset_id', $assetid)
+            ->notTakenDown()
             ->with('user')
             ->first();
 

@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history|cashout\/history)\b[^?]*|(\/admin)?\/reports|\/admin\/cashouts|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history|market-listings|cashout\/history)\b[^?]*|(\/admin)?\/reports|\/admin\/cashouts|#|{{.*}})$/, name);
   }
 }
 
@@ -71,7 +71,7 @@ function page(rows) {
 const FIELDS = [
   'from_user_id', 'from_username', 'message', 'link', 'item_name', 'buyer_username', 'price', 'bidder', 'amount', 'item', 'item_id',
   'appid', 'classid', 'instanceid', 'steam_asset_id', 'new_bidder', 'new_amount', 'prev_amount', 'winner', 'seller', 'created_at',
-  'report_id', 'reporter_id', 'reporter_name', 'report_type', 'report_link',
+  'report_id', 'reporter_id', 'reporter_name', 'report_type', 'report_link', 'listing',
 ];
 const notification = (type, value) => ({ ...Object.fromEntries(FIELDS.map((field) => [field, value])), type });
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'cashout', 'cashout_request', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'auction_cancelled', 'listing_taken_down', 'user_report', 'report_closed', 'cashout', 'cashout_request', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -110,9 +110,13 @@ for (const name of ['components/header-script']) {
       { type: 'report_closed', message: 'closed', created_at: 'x' },
       { type: 'cashout', message: 'approved', created_at: 'x' },
       { type: 'cashout_request', message: 'asked', created_at: 'x' },
+      { type: 'auction_cancelled', item_id: 5, message: 'x', created_at: 'x' },
+      { type: 'listing_taken_down', listing: 'auction', message: 'x', created_at: 'x' },
+      { type: 'listing_taken_down', listing: 'market', message: 'x', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history', '/admin/cashouts']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history', '/admin/cashouts',
+        '/auction/5', '/user/auction-listings', '/market-listings']);
   });
 }
 
@@ -1238,9 +1242,9 @@ test('admin/account-manage: only the bans of the user can be reversed, and one m
   assert.deepStrictEqual(send(), [false, '']);
 });
 
-test('admin/view-cashouts: a decision is sent only after a yes to its own question', () => {
+for (const name of ['admin/view-cashouts', 'admin/gamestuff-inventory']) test(`${name}: a decision is sent only after a yes to its own question`, () => {
   const forms = ['Approve PHP 100.00 for', 'Reject PHP 200.00 for'].map((text) => ({ ...element(), dataset: { confirm: `${text} ${HOSTILE[0]}?` } }));
-  const { context } = adminPage('admin/view-cashouts', { '[data-confirm]': forms });
+  const { context } = adminPage(name, { '[data-confirm]': forms, '[data-details]': [] });
   const asked = [];
   const send = (form, sure) => {
     let sent = true;
@@ -1276,7 +1280,7 @@ test('admin/gamestuff-inventory: the search updates every section, and the detai
   const facts = { ID: 5, 'Listed by': HOSTILE[0] };
   const button = { ...element(), dataset: { name: HOSTILE[3], details: JSON.stringify(facts) } };
   const detailsList = { replaceChildren(...rows) { this.rows = rows; } };
-  const { get, context } = adminPage('admin/gamestuff-inventory', { '.listing-section': sections, '[data-details]': [button] }, { detailsList });
+  const { get, context } = adminPage('admin/gamestuff-inventory', { '.listing-section': sections, '[data-details]': [button], '[data-confirm]': [] }, { detailsList });
   context.document.createElement = () => ({ ...part(), append(...children) { this.children.push(...children); } });
 
   const search = (text) => {

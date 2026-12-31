@@ -66,7 +66,7 @@ class HostileTextTest extends CoinTestCase
         TopUp::create(['user_id' => $hostile->id, 'amount' => 100, 'gs_coins' => 100, 'payment_method' => self::HOSTILE, 'status' => 'completed']);
         CashOutRequest::create(['user_id' => $hostile->id, 'amount' => 100, 'gcash_number' => '09123456789', 'status' => 'pending']);
         foreach ([$user, $admin] as $receiver) {
-            foreach (['system', 'user_report', 'cashout_request', 'message'] as $type) {
+            foreach (['system', 'user_report', 'cashout_request', 'message', 'listing_taken_down', 'auction_cancelled'] as $type) {
                 Notification::create(['user_id' => $receiver->id, 'type' => $type, 'is_read' => false,
                     'data' => ['message' => self::HOSTILE, 'from_id' => $hostile->id, 'link' => 'javascript:alert(1)']]);
             }
@@ -95,6 +95,13 @@ class HostileTextTest extends CoinTestCase
             foreach ($uris as $uri) {
                 $this->assertHarmless($this->actingAs($viewer->fresh())->get($uri), $uri);
             }
+        }
+
+        foreach (['market' => $market, 'auction' => $auction] as $type => $listing) {
+            $this->actingAs($admin)->post(route('admin.listings.take-down', [$type, $listing->id]), ['takedown_reason' => self::HOSTILE])->assertSessionHas('success');
+        }
+        foreach ([[$admin, '/admin/gamestuff-inventory'], [$hostile, '/market-listings'], [$hostile, '/user/auction-listings'], [$hostile, '/notifications'], [$user, "/auction/{$auction->id}"]] as [$viewer, $uri]) {
+            $this->assertHarmless($this->actingAs($viewer->fresh())->get($uri), "{$uri} after a takedown");
         }
 
         // A slash in the name never reaches the public profile
