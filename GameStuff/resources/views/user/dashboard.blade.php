@@ -1,8 +1,6 @@
 <x-layout title="GameStuff - Market" search>
     <h1 class="visually-hidden">Market</h1>
-    @if (session('error'))
-        <p class="notice error" role="alert">{{ session('error') }}</p>
-    @endif
+    <x-notices />
 
     @php
         $endingSoon = $AuctionItems->sortBy('end_time')->take(3);
