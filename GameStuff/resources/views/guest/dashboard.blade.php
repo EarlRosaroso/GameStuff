@@ -4,7 +4,7 @@
     @endif
 
     @php
-        $endingSoon = $AuctionItems->filter(fn ($item) => $item->end_time?->isFuture())->sortBy('end_time')->take(2);
+        $endingSoon = $AuctionItems->sortBy('end_time')->take(2);
         $pictured = $ListedItems->sortByDesc('price')->firstWhere('icon_url');
     @endphp
     <div class="ending-soon">

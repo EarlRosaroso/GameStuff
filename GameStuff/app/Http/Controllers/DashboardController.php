@@ -25,6 +25,7 @@ class DashboardController extends Controller
         $AuctionItems = AuctionItem::with('user')
             ->where('bot_status', 'holding')
             ->where('listing_status', 1)
+            ->where('end_time', '>', $now)
             ->where('trade_locked_until', '<', $now)
             ->orderBy('created_at', 'desc')
             ->get();

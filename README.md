@@ -59,7 +59,7 @@ cd AUCBot       && node bot2.js
 
 The bots ask for a Steam Guard code when they sign in. The site opens at http://127.0.0.1:8000.
 
-Keep `php artisan schedule:work` running in `GameStuff` for scheduled maintenance. The application uses it to close expired auctions hourly, unlock tradable items hourly, close incomplete listings every five minutes, and unban expired users daily.
+Keep `php artisan schedule:work` running in `GameStuff` for scheduled maintenance. The application uses it to close expired auctions every minute, unlock tradable items hourly, close incomplete listings every five minutes, and unban expired users daily.
 
 ## Test
 

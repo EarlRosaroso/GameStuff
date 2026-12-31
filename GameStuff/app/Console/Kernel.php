@@ -12,8 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // Close expired auctions every hour
-        $schedule->command('app:close-expired-auctions')->hourly();
+        // Close expired auctions every minute. Two runs at once are safe: closeAuction() locks the auction
+        $schedule->command('app:close-expired-auctions')->everyMinute();
 
         // Unlock tradable auction items every hour
         $schedule->command('auction:unlock-tradable')->hourly();
