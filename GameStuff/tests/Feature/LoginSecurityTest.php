@@ -91,7 +91,7 @@ class LoginSecurityTest extends CoinTestCase
     }
 
     /** Without a sent code, the 2FA page still opens and a recovery code signs in */
-    private function assertRecoveryWithoutEmail(TestResponse $response, User $user, string $error): void
+    private function assertRecoveryWithoutEmail(TestResponse $response, User $user, string $error, ?string $page = null): void
     {
         $response->assertRedirect(route('2fa.verify'))->assertSessionHas('error', $error)->assertSessionMissing('status');
         $this->get('/2fa/verify')->assertOk()->assertSee('No code was sent')->assertDontSee("We've sent", false);
@@ -102,7 +102,7 @@ class LoginSecurityTest extends CoinTestCase
         $this->post('/2fa/verify', ['code' => $this->wrong($code)])->assertSessionHasErrors('code');
         $this->recover('Wrongwrong-0000000000')->assertSessionHasErrors('recovery_code');
         $this->assertGuest();
-        $this->recover('Aaaaaaaaaa-1111111111')->assertRedirect(route('user.dashboard'));
+        $this->recover('Aaaaaaaaaa-1111111111')->assertRedirect($page ?? route('user.dashboard'));
         $this->assertAuthenticatedAs($user);
     }
 
@@ -325,7 +325,7 @@ class LoginSecurityTest extends CoinTestCase
         $this->breakMail();
         $error = 'No code was sent. Use a recovery code or try again later.';
 
-        $this->assertRecoveryWithoutEmail($this->post('/forgot-password/verify-code', ['code' => $reset]), $user, $error);
+        $this->assertRecoveryWithoutEmail($this->post('/forgot-password/verify-code', ['code' => $reset]), $user, $error, route('user.profile') . '#settings');
         $this->newSession();
         $this->assertRecoveryWithoutEmail($this->steamCallback($this->startSteamLogin(), $user->steam_id), $user, $error);
     }
@@ -532,7 +532,7 @@ class LoginSecurityTest extends CoinTestCase
         $code = $this->code();
         $token = session()->token();
 
-        $this->post('/forgot-password/verify-code', ['code' => $code])->assertRedirect(route('user.dashboard'));
+        $this->post('/forgot-password/verify-code', ['code' => $code])->assertRedirect(route('user.profile') . '#settings');
         $this->assertAuthenticatedAs($user);
         $this->assertNotSame($token, session()->token());
 
@@ -580,6 +580,122 @@ class LoginSecurityTest extends CoinTestCase
         $this->post('/forgot-password/verify-code', ['code' => $this->code($user->email)])->assertRedirect(route('2fa.verify'));
         $this->recover('Aaaaaaaaaa-1111111111');
         $this->assertAuthenticatedAs($user);
+    }
+
+    /** Asks for a reset code and enters it */
+    private function resetLogin(User $user): TestResponse
+    {
+        $this->post('/forgot-password/send-code', ['email' => $user->email]);
+
+        return $this->post('/forgot-password/verify-code', ['code' => $this->code($user->email)]);
+    }
+
+    private function assertCurrentPasswordNeeded(): void
+    {
+        $this->changePassword('new-password')->assertSessionHasErrors('current_password');
+    }
+
+    public function test_a_password_reset_sets_a_new_password_without_the_old_one(): void
+    {
+        foreach ([$this->user(), $this->admin(), tap($this->user())->update(['needs_password' => true])] as $user) {
+            $this->newSession();
+            $this->resetLogin($user)->assertRedirect(route('user.profile') . '#settings')->assertSessionHas('status');
+            $this->withSession(['pending_change_type' => 'password', 'pending_change_data' => Hash::make('older-change')]);
+            $this->get('/user/profile')->assertOk()->assertSee('Please set a new password within 15 minutes.');
+
+            // A refused password keeps the permission
+            $this->changePassword('short')->assertSessionHasErrors('new_password');
+            $this->post('/account/change-password', ['new_password' => 'new-password', 'new_password_confirmation' => 'other-password'])
+                ->assertSessionHasErrors('new_password');
+            $this->changePassword('new-password')->assertRedirect(route('user.profile'))->assertSessionHasNoErrors()
+                ->assertSessionHas('success')->assertSessionMissing('pending_change_type')->assertSessionMissing('pending_change_data');
+            // The reset email is the only one: tests repeat it on every request
+            $this->assertSame(['GameStuff Verification Code'], $this->mails()->map->getOriginalMessage()->map->getSubject()->unique()->all());
+            $this->assertFalse($user->fresh()->needs_password);
+
+            $this->assertCurrentPasswordNeeded(); // it works once
+
+            $this->newSession();
+            $this->login($user)->assertSessionHas('error', 'Invalid credentials');
+            $this->assertGuest();
+            $this->login($user, 'new-password');
+            $this->assertAuthenticatedAs($user);
+        }
+    }
+
+    public function test_a_password_reset_with_2fa_needs_the_second_step_first(): void
+    {
+        $enter = [
+            fn () => $this->post('/2fa/verify', ['code' => $this->code('second@example.com')]),
+            fn () => $this->recover('Aaaaaaaaaa-1111111111'),
+        ];
+        foreach ($enter as $secondStep) {
+            $user = tap($this->user2fa())->update(['two_factor_recovery_codes' => ['Aaaaaaaaaa-1111111111']]);
+            $this->newSession();
+            $this->resetLogin($user)->assertRedirect(route('2fa.verify'))->assertSessionMissing('password_reset_permission');
+            $this->changePassword('new-password')->assertRedirect(route('login'));
+            $this->recover('Wrongwrong-0000000000')->assertSessionMissing('password_reset_permission');
+            $this->assertTrue(Hash::check('password', $user->fresh()->password));
+
+            $secondStep()->assertRedirect(route('user.profile') . '#settings')->assertSessionHas('status');
+            $this->changePassword('new-password')->assertSessionHas('success');
+            $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+        }
+    }
+
+    public function test_a_normal_login_ends_a_password_reset(): void
+    {
+        $this->fakeSteam();
+        $user = $this->user();
+        $this->resetLogin($user);
+        $this->login($user)->assertRedirect(route('user.dashboard')); // while still logged in
+        $this->assertCurrentPasswordNeeded();
+
+        $this->resetLogin($user);
+        $this->post('/logout');
+        $this->login($user);
+        $this->assertCurrentPasswordNeeded();
+
+        // 2FA turned on in the same session
+        $this->resetLogin($user);
+        $user->update(['two_factor_enabled' => true, 'two_factor_email' => 'second@example.com', 'steam_id' => '76500000000000014']);
+        $this->login($user)->assertRedirect(route('2fa.verify'))->assertSessionMissing('password_reset_permission');
+        $this->post('/2fa/verify', ['code' => $this->code('second@example.com')])->assertRedirect(route('user.dashboard'));
+        $this->assertCurrentPasswordNeeded();
+
+        // An unfinished reset, followed by a login with the password or Steam
+        $logins = [fn () => $this->login($user), fn () => $this->steamCallback($this->startSteamLogin(), $user->steam_id)];
+        foreach ($logins as $login) {
+            $this->newSession();
+            $this->resetLogin($user)->assertRedirect(route('2fa.verify'));
+            $login()->assertRedirect(route('2fa.verify'));
+            $this->post('/2fa/verify', ['code' => $this->code('second@example.com')])->assertRedirect(route('user.dashboard'));
+            $this->assertCurrentPasswordNeeded();
+        }
+
+        // A login without 2FA in between
+        $this->newSession();
+        $this->resetLogin($user);
+        $code = $this->code('second@example.com');
+        $this->login($this->user())->assertRedirect(route('user.dashboard'));
+        $this->post('/2fa/verify', ['code' => $code])->assertRedirect(route('user.dashboard'));
+        $this->assertAuthenticatedAs($user);
+        $this->assertCurrentPasswordNeeded();
+    }
+
+    public function test_a_password_reset_ends_after_15_minutes_and_is_for_one_account(): void
+    {
+        [$user, $other] = [$this->user(), $this->user()];
+        $this->resetLogin($user);
+        $this->travel(899)->seconds();
+        $this->changePassword('short')->assertSessionHasErrors('new_password')->assertSessionDoesntHaveErrors('current_password');
+        $this->travel(1)->seconds();
+        $this->assertCurrentPasswordNeeded();
+
+        $this->resetLogin($user);
+        $this->actingAs($other)->assertCurrentPasswordNeeded();
+        $this->assertTrue(session()->has('password_reset_permission')); // refused for its owner's id, not because it is gone
+        $this->assertTrue(Hash::check('password', $other->fresh()->password));
     }
 
     public function test_registration_limits_guesses_and_resends(): void

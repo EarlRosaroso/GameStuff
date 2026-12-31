@@ -73,6 +73,7 @@ class LoginController extends Controller
 
         Auth::login($user, $request->filled('remember'));
         $request->session()->regenerate();
+        $request->session()->forget(['password_reset_permission', '2fa_password_reset']); // regenerate() keeps them
 
         return redirect()->route($user->is_admin ? 'admin.dashboard' : 'user.dashboard');
     }
@@ -94,7 +95,7 @@ class LoginController extends Controller
     /**
      * Send a login code and ask for it. The user stays logged out until it is verified.
      */
-    public function startTwoFactor(Request $request, User $user)
+    public function startTwoFactor(Request $request, User $user, bool $passwordReset = false)
     {
         [$sent, $message] = $this->sendTwoFactorCode($user);
 
@@ -102,9 +103,22 @@ class LoginController extends Controller
         $request->session()->put([
             '2fa_user_id' => $user->id,
             '2fa_remember' => $request->filled('remember'),
+            '2fa_password_reset' => $passwordReset,
         ]);
+        $request->session()->forget('password_reset_permission');
 
         return redirect()->route('2fa.verify')->with($sent ? 'status' : 'error', $message);
+    }
+
+    /**
+     * Let the user, just logged in with a password reset code, set a new password without the current one.
+     */
+    public function allowPasswordReset(User $user)
+    {
+        session(['password_reset_permission' => ['user_id' => $user->id, 'expires_at' => now()->addMinutes(15)->timestamp]]);
+
+        return redirect(route('user.profile') . '#settings')
+            ->with('status', 'You are now logged in. Please set a new password within 15 minutes.');
     }
 
     /**
@@ -195,11 +209,16 @@ public function verifyTwoFactor(Request $request)
     // Login the user
     $user = Auth::loginUsingId($userId, $request->session()->get('2fa_remember', false));
     $request->session()->regenerate();
-    $request->session()->forget(['2fa_user_id', '2fa_remember']);
+    $passwordReset = $request->session()->pull('2fa_password_reset');
+    $request->session()->forget(['2fa_user_id', '2fa_remember', 'password_reset_permission']);
 
     // Mark device as trusted ONLY if "remember device" is explicitly checked
     if ($request->has('remember_device') && $request->remember_device == '1') {
         $this->markDeviceAsTrusted($user, $request);
+    }
+
+    if ($passwordReset) {
+        return $this->allowPasswordReset($user);
     }
 
     // Redirect based on user type

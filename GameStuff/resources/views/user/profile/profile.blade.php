@@ -94,7 +94,7 @@
                             ...($user->hasSteamEmail() ? [] : [['current_password_email', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
                         ]],
                         [$passwordTitle, 'account.change-password', $passwordTitle, [
-                            ...($user->needs_password ? [] : [['current_password', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
+                            ...($user->needs_password || $user->canResetPassword() ? [] : [['current_password', 'current_password', 'password', 'Current password', 'current-password', 'Please enter your current password']]),
                             ['new_password', 'new_password', 'password', 'New password', 'new-password', 'Please enter a new password (minimum 8 characters)'],
                             ['new_password_confirmation', 'new_password_confirmation', 'password', 'Confirm new password', 'new-password', 'Please confirm your new password'],
                         ]],
@@ -198,6 +198,9 @@
                 showFieldError(picture, '');
                 cancelStatus.textContent = 'Changes cancelled. Form has been reset to original values.';
             });
+            @if ($user->canResetPassword())
+                document.querySelector('[data-section="settings"]').click();
+            @endif
         </script>
     @endif
 </x-layout>

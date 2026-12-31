@@ -55,15 +55,26 @@ class AccountController extends Controller
     {
         $user = auth()->user();
         $firstPassword = $user->needs_password;
+        $passwordReset = $user->canResetPassword();
 
         if ($firstPassword && $user->hasSteamEmail()) {
             return back()->with('error', 'Please set a real email address first. We send a code to it to confirm your password.');
         }
 
         $request->validate([
-            'current_password' => [$firstPassword ? 'nullable' : 'required'],
+            'current_password' => [$firstPassword || $passwordReset ? 'nullable' : 'required'],
             'new_password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
+
+        // The reset code already proved the email, so no second code
+        if ($passwordReset) {
+            $user->password = $request->new_password;
+            $user->needs_password = false;
+            $user->save();
+            session()->forget(['password_reset_permission', ...self::PENDING]);
+
+            return redirect()->route('user.profile')->with('success', 'Password successfully changed!');
+        }
 
         // 1. Verify current password first
         if (!$firstPassword && !Hash::check($request->current_password, $user->password)) {
