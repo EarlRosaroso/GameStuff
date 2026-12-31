@@ -8,6 +8,7 @@ use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvi
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -33,6 +34,29 @@ class RouteServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Each answer has the shape that the script of its page reads
+        RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)->by($request->user()->id)
+            ->response(fn (Request $request, array $headers) => response()->json([
+                'success' => false,
+                'error' => 'You are sending messages too fast. Please wait a minute and try again.',
+            ], 429, $headers)));
+
+        RateLimiter::for('ratings', fn (Request $request) => Limit::perMinute(10)->by($request->user()->id)
+            ->response(fn (Request $request, array $headers) => response()->json([
+                'success' => false,
+                'message' => 'You are rating too fast. Please wait a minute and try again.',
+            ], 429, $headers)));
+
+        RateLimiter::for('reports', fn (Request $request) => Limit::perHour(10)->by($request->user()->id)
+            ->response(function (Request $request, array $headers) {
+                $minutes = (int) ceil($headers['Retry-After'] / 60);
+                $error = "You have sent too many reports. Please try again in $minutes " . Str::plural('minute', $minutes) . '.';
+
+                return $request->ajax() || $request->expectsJson()
+                    ? response()->json(['errors' => ['form' => [$error]]], 429, $headers)
+                    : back()->withInput()->with('error', $error)->withHeaders($headers);
+            }));
 
         $this->routes(function () {
             Route::middleware('api')

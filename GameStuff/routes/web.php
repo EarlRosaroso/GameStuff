@@ -139,7 +139,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     // User Chats
     Route::get('/user/{user}/message', [MessageController::class, 'showChat'])->name('user.message');
     Route::get('/chat/{user}', [MessageController::class, 'showChat']);
-    Route::post('/messages/store', [MessageApiController::class, 'store']);
+    Route::post('/messages/store', [MessageApiController::class, 'store'])->middleware('throttle:messages');
     Route::post('/chat/seen', [MessageApiController::class, 'markAsSeen'])->name('chat.seen');
     Route::post('/messages/mark-seen', [MessageApiController::class, 'markAsSeen']);
 
@@ -154,7 +154,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
 
     // Submit or update a rating
     Route::post('/user/rate', [UserRatingController::class, 'rate'])
-        ->middleware('auth')
+        ->middleware(['auth', 'throttle:ratings'])
         ->name('user.rate');
 
     // Get average rating for a user
@@ -212,7 +212,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/create/general', [ReportController::class, 'createGeneralReport'])->name('reports.create.general');
         Route::get('/create/user', [ReportController::class, 'createUserReport'])->name('reports.create.user');
-        Route::post('/', [ReportController::class, 'store'])->name('reports.store');
+        Route::post('/', [ReportController::class, 'store'])->middleware('throttle:reports')->name('reports.store');
     });
 
     // Admin

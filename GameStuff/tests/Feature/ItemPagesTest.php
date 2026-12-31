@@ -7,6 +7,7 @@ use App\Models\AuctionTransaction;
 use App\Models\MarketTransaction;
 use App\Models\User;
 use App\Models\UserRating;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 
 class ItemPagesTest extends CoinTestCase
@@ -92,6 +93,7 @@ class ItemPagesTest extends CoinTestCase
 
         $refused();
         foreach ([false, true] as $auction) {
+            Cache::flush(); // skip the limit of 10 a minute
             foreach (['pending', 'failed'] as $status) {
                 $this->purchase($visitor, $seller, $status, $auction);
                 $refused();
@@ -108,6 +110,33 @@ class ItemPagesTest extends CoinTestCase
         UserRating::create(['rater_id' => $visitor->id, 'seller_id' => $seller->id, 'rating' => 4]); // from before this rule
         $refused();
         $this->assertSame([4], $seller->ratingsReceived()->pluck('rating')->all());
+    }
+
+    public function test_ratings_have_a_limit_per_user(): void
+    {
+        [$buyer, $other, $seller] = [$this->user(), $this->user(), $this->user()];
+        $this->purchase($buyer, $seller);
+        $this->purchase($other, $seller);
+        $rating = fn () => (int) UserRating::where('rater_id', $buyer->id)->sole()->rating;
+
+        $this->freezeTime();
+        for ($i = 0; $i < 10; $i++) {
+            $this->rate($buyer, $seller, 2)->assertOk();
+        }
+        // As the page sends it: without a header that asks for JSON
+        $this->call('POST', '/user/rate', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => '*/*'], json_encode(['seller_id' => $seller->id, 'rating' => 5]))
+            ->assertStatus(429)->assertHeader('Retry-After', 60)
+            ->assertExactJson(['success' => false, 'message' => 'You are rating too fast. Please wait a minute and try again.']);
+        $this->assertSame(2, $rating());
+
+        // Neither the other actions nor the other users are limited
+        $this->postJson('/messages/store')->assertStatus(422);
+        $this->postJson('/reports')->assertStatus(422);
+        $this->rate($other, $seller, 4)->assertOk();
+
+        $this->travel(61)->seconds();
+        $this->rate($buyer, $seller, 5)->assertOk();
+        $this->assertSame(5, $rating());
     }
 
     public function test_a_missing_item_shows_a_message(): void
