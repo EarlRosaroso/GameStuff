@@ -15,6 +15,18 @@
             @endforeach
         </div>
 
+        <div class="history-filter">
+            <div>
+                <label class="filter-label" for="status">Status</label>
+                <select class="filter-select" id="status" autocomplete="off">
+                    <option value="">All</option>
+                    <option value="pending">Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="rejected">Rejected</option>
+                </select>
+            </div>
+        </div>
+
         <table class="data-table stacked" id="cashouts">
             <thead>
                 <tr>
@@ -76,8 +88,20 @@
                 @endforeach
             </tbody>
         </table>
+        <div role="status"><p class="empty-state hidden" id="noMatches">No cash-out requests with this status.</p></div>
 
         <script>
+            document.getElementById('status').addEventListener('change', ({ target }) => {
+                let shown = 0;
+                document.querySelectorAll('#cashouts tbody tr').forEach((row) => {
+                    const show = !target.value || row.dataset.status === target.value;
+                    row.classList.toggle('hidden', !show);
+                    shown += show;
+                });
+                document.getElementById('cashouts').classList.toggle('hidden', !shown);
+                document.getElementById('noMatches').classList.toggle('hidden', shown > 0);
+            });
+
             document.querySelectorAll('[data-confirm]').forEach((form) => form.addEventListener('submit', (e) => {
                 if (!confirm(form.dataset.confirm)) e.preventDefault();
             }));

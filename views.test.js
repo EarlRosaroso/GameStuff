@@ -25,7 +25,7 @@ function assertSafe(name, render) {
     const html = render(value);
     assert.deepStrictEqual(structure(html), expected, `${name}: ${value}`);
     assert.ok(decode(html).includes(value), `${name}: not shown as typed: ${value}`); // also catches double escaping
-    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history|cashout\/history)\b[^?]*|(\/admin)?\/reports|#|{{.*}})$/, name);
+    for (const [, href] of html.matchAll(/href="([^"]*)"/g)) assert.match(href, /^(\/(user|auction|auction-item|market\/history|cashout\/history)\b[^?]*|(\/admin)?\/reports|\/admin\/cashouts|#|{{.*}})$/, name);
   }
 }
 
@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'cashout', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'user_report', 'report_closed', 'cashout', 'cashout_request', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -109,9 +109,10 @@ for (const name of ['components/header-script']) {
       { type: 'user_report', report_link: 'javascript:alert(1)', created_at: 'x' },
       { type: 'report_closed', message: 'closed', created_at: 'x' },
       { type: 'cashout', message: 'approved', created_at: 'x' },
+      { type: 'cashout_request', message: 'asked', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
-      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history']);
+      ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history', '/admin/cashouts']);
   });
 }
 
@@ -136,7 +137,7 @@ test('components/header-script: mark all as read', async () => {
   }
 });
 
-test('admin/dashboard: a new report reloads the bell, and the page works without the chat server', () => {
+test('admin/dashboard: a new report or cash-out request reloads the bell, and the page works without the chat server', () => {
   let loads = 0;
   let receive;
   const run = (window) => vm.runInNewContext(scripts('admin/dashboard')[0], {
@@ -146,8 +147,8 @@ test('admin/dashboard: a new report reloads the bell, and the page works without
   assert.strictEqual(receive, undefined);
   run({ io() {} });
   assert.strictEqual(receive[0], 'notification:new');
-  for (const type of ['message', 'user_report']) receive[1]({ type });
-  assert.strictEqual(loads, 1);
+  for (const type of ['message', 'user_report', 'cashout_request']) receive[1]({ type });
+  assert.strictEqual(loads, 2);
 });
 
 test('user/inventory: messages of the server are shown as plain text', () => {
@@ -1249,6 +1250,18 @@ test('admin/view-cashouts: a decision is sent only after a yes to its own questi
   };
   assert.deepStrictEqual([send(forms[0], false), send(forms[0], true), send(forms[1], false), send(forms[1], true)], [false, true, false, true]);
   assert.deepStrictEqual(asked, [0, 0, 1, 1].map((i) => forms[i].dataset.confirm));
+});
+
+test('admin/view-cashouts: the status filter', () => {
+  const rows = ['pending', 'pending', 'completed'].map((status) => ({ ...part(), dataset: { status } }));
+  const { get } = adminPage('admin/view-cashouts', { '[data-confirm]': [], '#cashouts tbody tr': rows });
+  const show = (value) => {
+    get('status').change({ target: { value } });
+    return [...rows, get('cashouts'), get('noMatches')].map((shown) => !shown.classList.contains('hidden'));
+  };
+  assert.deepStrictEqual(show('pending'), [true, true, false, true, false]);
+  assert.deepStrictEqual(show('rejected'), [false, false, false, false, true]);
+  assert.deepStrictEqual(show(''), [true, true, true, true, false]);
 });
 
 test('admin/gamestuff-inventory: the search updates every section, and the details are plain text', () => {

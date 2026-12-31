@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Models\CashOutRequest;
 use App\Models\Notification;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 class CashOutTest extends CoinTestCase
 {
@@ -143,6 +147,77 @@ class CashOutTest extends CoinTestCase
             $this->assertSame(['pending', null], [$cashout->fresh()->status, $cashout->fresh()->decisionNote()]);
             $this->assertSame(0, Notification::where('user_id', $user->id)->count());
         }
+    }
+
+    public function test_every_admin_is_told_about_a_new_request_once(): void
+    {
+        [$admin, $other, $bystander] = [$this->admin(), $this->admin(), $this->user()];
+        $user = $this->user(150);
+        $user->update(['username' => "<b>{$user->id}</b>"]);
+        $told = fn () => Notification::where('type', 'cashout_request')->whereIn('user_id', [$admin->id, $other->id, $bystander->id, $user->id])
+            ->orderBy('user_id')->pluck('user_id')->all();
+        $events = fn () => Http::recorded(fn ($request) => str_ends_with($request->url(), ':3000/emit-report'))->map(fn ($pair) => $pair[0]->data());
+
+        $this->request($user, 200)->assertSessionHasErrors('error'); // too few coins
+        $this->assertSame([[], 0], [$told(), $events()->count()]);
+
+        DB::enableQueryLog();
+        $cashout = $this->pending($user);
+        // One lock for everyone a notification goes to, in order of id: otherwise a bid with an admin can deadlock
+        $lock = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], '`users`') && str_ends_with($query['query'], 'for update'))->sole();
+        DB::disableQueryLog();
+        $this->assertStringContainsString('order by `id` asc', $lock['query']);
+        $this->assertEmpty(array_diff([$user->id, $admin->id, $other->id], $lock['bindings']));
+        $this->assertSame([$admin->id, $other->id], $told());
+        $message = "{$user->username} asked to cash out PHP 100.00 (request #{$cashout->id}).";
+        $this->assertEquals(['cashout_id' => $cashout->id, 'message' => $message], Notification::where('user_id', $admin->id)->sole()->data); // no GCash number
+        $event = $events()->where('userId', $admin->id)->sole();
+        $this->assertSame(['cashout_request', ['report_id' => $cashout->id, 'message' => $message]], [$event['type'], $event['payload']]);
+
+        $this->request($user, 100)->assertSessionHasErrors('error'); // already one pending
+        $this->assertSame([$admin->id, $other->id], $told());
+
+        $this->actingAs($admin)->get('/api/notifications')->assertJsonCount(1)->assertJson([['type' => 'cashout_request', 'message' => $message]]);
+        $this->get('/notifications')->assertDontSee($user->username, false)
+            ->assertSeeInOrder(['href="' . route('admin.cashouts') . '"', '<strong>Cash-out request</strong>', '<p>' . e($message) . '</p>'], false);
+
+        Notification::create(['user_id' => $bystander->id, 'type' => 'cashout_request', 'data' => ['message' => $message], 'is_read' => false]);
+        $this->actingAs($bystander)->get('/api/notifications')->assertExactJson([]);
+        $this->get('/notifications')->assertDontSee('asked to cash out');
+    }
+
+    public function test_a_request_needs_its_notification_but_not_the_chat_server(): void
+    {
+        $admin = $this->admin();
+        $user = $this->user(100);
+        Http::swap(new Factory());
+        Http::fake(fn () => throw new ConnectionException('cURL error 7: Connection refused'));
+        $this->pending($user);
+        $this->assertCoins($user, 0, 100);
+        $this->assertSame(1, Notification::where('user_id', $admin->id)->count());
+
+        $user = $this->user(100);
+        Notification::created(fn () => throw new \RuntimeException('No notification'));
+        $this->request($user, 100)->assertSessionHasErrors('error');
+        $this->assertCoins($user, 100, 0);
+        $this->assertSame([0, 1], [CashOutRequest::where('user_id', $user->id)->count(), Notification::where('user_id', $admin->id)->count()]);
+    }
+
+    public function test_the_admin_page_shows_the_oldest_pending_request_first(): void
+    {
+        $user = $this->user();
+        $ids = [];
+        foreach ([['completed', 4], ['pending', 3], ['pending', 2], ['rejected', 1], ['pending', 2]] as [$status, $days]) {
+            $cashout = CashOutRequest::create(['user_id' => $user->id, 'gcash_number' => '09123456789', 'amount' => 100, 'status' => $status]);
+            $cashout->forceFill(['created_at' => now()->startOfDay()->subDays($days)])->save();
+            $ids[] = $cashout->id;
+        }
+
+        $page = $this->actingAs($this->admin())->get('/admin/cashouts')->assertOk();
+        $shown = $page->viewData('requests')->pluck('id')->intersect($ids)->values()->all();
+        $this->assertSame([$ids[1], $ids[2], $ids[4], $ids[3], $ids[0]], $shown);
+        preg_match_all('/<option value="(\w*)">/', $page->getContent(), $options);
+        $this->assertSame(['', 'pending', 'completed', 'rejected'], $options[1]);
     }
 
     public function test_reject_never_takes_more_than_is_locked(): void

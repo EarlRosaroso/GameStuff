@@ -9,7 +9,7 @@ use App\Models\TopUp;
 class AdminTopUpHistoryController extends Controller
 {
     // What the pages show for each status: everything unknown counts as failed
-    private const STATE = "CASE WHEN status IN ('success', 'completed') THEN 'completed' WHEN status = 'pending' THEN 'pending' ELSE 'failed' END";
+    public const STATE = "CASE WHEN status IN ('success', 'completed') THEN 'completed' WHEN status = 'pending' THEN 'pending' ELSE 'failed' END";
 
     private const SORTS = [
         'newest' => ['created_at', 'desc'],

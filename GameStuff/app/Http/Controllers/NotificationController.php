@@ -17,11 +17,11 @@ class NotificationController extends Controller
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        // If user is admin → only show user_report notifications
-        // If normal user → show everything EXCEPT user_report
+        // If user is admin → only show the admin types
+        // If normal user → show everything EXCEPT the admin types
         if ($user->is_admin) {
             $notifications = Notification::where('user_id', $user->id)
-                ->where('type', 'user_report')
+                ->whereIn('type', Notification::ADMIN_TYPES)
                 ->where('is_read', false)
                 ->orderBy('created_at', 'desc')
                 ->orderBy('id', 'desc')
@@ -29,7 +29,7 @@ class NotificationController extends Controller
         } else {
             $notifications = Notification::where('user_id', $user->id)
                 ->where('is_read', false)
-                ->where('type', '!=', 'user_report')
+                ->whereNotIn('type', Notification::ADMIN_TYPES)
                 ->orderBy('created_at', 'desc')
                 ->orderBy('id', 'desc')
                 ->get();

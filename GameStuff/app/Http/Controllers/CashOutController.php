@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\CashOutRequest;
 use App\Models\Notification;
 use App\Models\User;
+use App\Services\ChatServer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,9 @@ class CashOutController extends Controller
      */
     public function adminView()
     {
-        $requests = CashOutRequest::with('user')->latest()->latest('id')->get();
+        [$pending, $decided] = CashOutRequest::with('user')->latest()->latest('id')->get()->partition('status', 'pending');
+        $requests = $pending->reverse()->concat($decided); // the oldest pending request waits longest
+
         return view('admin.view-cashouts', compact('requests'));
     }
 
@@ -66,9 +69,12 @@ class CashOutController extends Controller
         ]);
 
         try {
-            $error = DB::transaction(function () use ($request) {
-                // Lock the user first so simultaneous requests wait here
-                $user = User::lockForUpdate()->findOrFail(Auth::id());
+            // Read before the transaction, so that the pending check below sees what was saved during the wait for the lock
+            $adminIds = User::where('is_admin', 1)->pluck('id');
+
+            $error = DB::transaction(function () use ($request, $adminIds) {
+                // Lock the users first so simultaneous requests wait here. A notification locks its admin too.
+                $user = User::lockInOrder([Auth::id(), ...$adminIds])[Auth::id()];
 
                 // Check if there’s an existing pending request
                 $existing = CashOutRequest::where('user_id', $user->id)
@@ -88,12 +94,29 @@ class CashOutController extends Controller
                 $user->reserveCoins($request->amount);
 
                 // Create new cashout request
-                CashOutRequest::create([
+                $cashout = CashOutRequest::create([
                     'user_id'      => $user->id,
                     'gcash_number' => $request->gcash_number,
                     'amount'       => $request->amount,
                     'status'       => 'pending',
                 ]);
+
+                $message = "{$user->username} asked to cash out PHP " . number_format($cashout->amount, 2) . " (request #{$cashout->id}).";
+                foreach ($adminIds as $adminId) {
+                    Notification::create([
+                        'user_id' => $adminId,
+                        'type' => 'cashout_request',
+                        'data' => ['cashout_id' => $cashout->id, 'message' => $message],
+                        'is_read' => false,
+                    ]);
+
+                    // Sent only after the commit. The chat server refuses this event without a report_id.
+                    ChatServer::emit('emit-report', [
+                        'userId' => $adminId,
+                        'payload' => ['report_id' => $cashout->id, 'message' => $message],
+                        'type' => 'cashout_request',
+                    ]);
+                }
             });
         } catch (\Exception $e) {
             $error = 'Something went wrong while processing your cashout. Please try again.';
