@@ -781,13 +781,192 @@ test('market: a game banner sets the game of the market filter, a second click s
   assert.deepStrictEqual([...new Set(context.opened)], ['#listed']);
 });
 
+// --- CHAT AND NOTIFICATIONS: the whole script runs ---
+const settle = () => new Promise(setImmediate);
+// An element that refuses HTML, with classes that work
+function part(...names) {
+  const list = new Set(names);
+  return {
+    ...element(), textContent: '', set innerHTML(html) { throw new Error(`HTML written: ${html}`); },
+    classList: { contains: (name) => list.has(name), remove: (name) => list.delete(name), toggle: (name, on) => list[on ? 'add' : 'delete'](name) },
+  };
+}
+
+function chatPage() {
+  const template = (type) => ({ content: { firstElementChild: { cloneNode() {
+    const parts = { '.bubble-text': part(), '.timestamp': part(), '.seen-indicator': part() };
+    return { ...part(type), type, parts, querySelector: (selector) => parts[selector] };
+  } } } });
+  const messages = {
+    rows: [], scrollHeight: 500, querySelector: () => null, get lastElementChild() { return this.rows.at(-1); },
+    appendChild(row) { row.remove = () => this.rows.splice(this.rows.indexOf(row), 1); this.rows.push(row); },
+  };
+  const page = {
+    messages, sentTemplate: template('sent'), receivedTemplate: template('received'), sendError: part(), typingIndicator: { hidden: true },
+    messageInput: { ...element(), value: '', focus() {} }, sendBtn: element(), blockBtn: {}, blockForm: element(),
+    requests: [], emitted: [], socket: {}, reply: () => [200, '{"success":true}'],
+    shown: () => messages.rows.map(({ type, parts }) => [type, parts['.bubble-text'].textContent, parts['.seen-indicator'].textContent]),
+    enter(value, shiftKey = false) {
+      let sent = false;
+      page.messageInput.value = value;
+      page.messageInput.keydown({ key: 'Enter', shiftKey, preventDefault() { sent = true; } });
+      return sent;
+    },
+  };
+  page.document = { addEventListener: (_, run) => run(), getElementById: (id) => page[id], querySelector: () => ({ content: 'token' }) };
+  vm.runInNewContext(scripts('user/message')[0].replace(/@js\(\$me.*?\)\);/, "{ id: 1, username: 'ann' };").replace('@js($chatUser->id)', '2'), {
+    document: page.document, console: { error() {} }, setTimeout: (run) => { page.timer = run; }, clearTimeout() {},
+    connectChat: () => ({ on: (event, handler) => { page.socket[event] = handler; }, emit: (event, data) => page.emitted.push([event, data?.otherUserId]) }),
+    fetch: async (url, { body }) => {
+      page.requests.push([url, JSON.parse(body)]);
+      const [status, json] = page.reply();
+      return { status, json: async () => JSON.parse(json) };
+    },
+  });
+  return page;
+}
+
+test('message: sending, also when it fails', async () => {
+  const page = chatPage();
+  const { messageInput: input, sendError, requests, shown, enter } = page;
+  assert.strictEqual(enter('hi', true), false); // Shift+Enter makes a new line
+  assert.strictEqual(enter(' \n'), true);
+  assert.deepStrictEqual(requests, []);
+  for (const text of HOSTILE) {
+    enter(text);
+    assert.deepStrictEqual([input.value, shown().at(-1)], ['', ['sent', text, '']]);
+    await settle();
+    assert.deepStrictEqual([requests.at(-1), input.value, sendError.textContent], [['/messages/store', { receiver_id: 2, message: text }], '', '']);
+  }
+
+  const failures = [
+    [() => [403, JSON.stringify({ success: false, error: HOSTILE[0] })], HOSTILE[0]],
+    [() => [422, '{"message":"x","errors":{"message":["Too long."]}}'], 'Too long.'],
+    [() => [419, '{}'], 'Your session has expired. Reload the page and try again.'],
+    [() => [500, '<html>'], 'Please try again.'],
+    [() => { throw new TypeError('offline'); }, 'Network error. Please try again.'],
+  ];
+  for (const [reply, problem] of failures) {
+    page.reply = reply;
+    enter(' lost');
+    await settle();
+    assert.deepStrictEqual([input.value, shown().length, sendError.textContent], [' lost', HOSTILE.length, `Your message was not sent. ${problem}`]);
+  }
+  enter('lost');
+  assert.strictEqual(sendError.textContent, '');
+  input.value = 'something new';
+  await settle();
+  assert.deepStrictEqual([input.value, shown().at(-1)], ['something new', ['sent', 'lost', '· Not sent']]);
+});
+
+test('message: typing, receiving, seen and blocking', async () => {
+  const page = chatPage();
+  const { messageInput: input, socket, requests, shown, typingIndicator } = page;
+  socket.connect();
+  input.input();
+  page.timer();
+  assert.deepStrictEqual(page.emitted, [['chat:join', 2], ['chat:typing', undefined], ['chat:stop_typing', undefined]]);
+  const typing = (event, username) => { socket[event]({ username }); return !typingIndicator.hidden; };
+  assert.deepStrictEqual([typing('chat:typing', 'ann'), typing('chat:typing', 'bob'), typing('chat:stop_typing'), typing('chat:typing', 'bob')], [false, true, false, true]);
+
+  for (const message of HOSTILE) {
+    socket['chat:receive']({ senderId: 2, message });
+    assert.deepStrictEqual(shown().at(-1), ['received', message, '']);
+  }
+  socket['chat:receive']({ senderId: 1, message: 'my own, from another tab' });
+  assert.deepStrictEqual([shown().length, typingIndicator.hidden, page.messages.scrollTop, requests], [HOSTILE.length, true, 500, []]);
+
+  const seen = ['/messages/mark-seen', { otherUserId: 2 }];
+  input.focus();
+  input.focus();
+  assert.deepStrictEqual(requests, [seen]); // once per message
+  page.document.activeElement = input;
+  socket['chat:receive']({ senderId: 2, message: 'hi' });
+  assert.deepStrictEqual(requests, [seen, seen]);
+
+  page.enter('hello');
+  socket['chat:seen']({ seenBy: 1, seenAt: new Date() });
+  assert.strictEqual(shown().at(-1)[2], '');
+  socket['chat:seen']({ seenBy: 2, seenAt: new Date() });
+  assert.match(shown().at(-1)[2], /^· Seen at Today \d\d:\d\d$/);
+
+  page.blockForm.submit();
+  assert.deepStrictEqual([page.blockBtn.disabled, input.disabled, page.sendBtn.disabled], [true, true, true]);
+});
+
+function notificationsPage(...rows) {
+  const items = rows.map(([type, unread], id) => {
+    const parts = { a: element() };
+    if (unread) for (const selector of ['.btn', '.tag']) parts[selector] = { ...element(), remove() { delete parts[selector]; } };
+    return { ...part(unread ? 'unread' : ''), dataset: { type, id }, parts, querySelector: (selector) => parts[selector] ?? null };
+  });
+  const filters = Object.fromEntries(['all', 'unread', 'message', 'purchase', 'auction', 'user_report'].map((filter) => [filter,
+    { ...element(), dataset: { filter, title: `No ${filter}`, text: 'None.' }, setAttribute() { this.current = true; }, removeAttribute() { this.current = false; } }]));
+  const elements = { readError: part(), markAllBtn: element(), emptyState: part('hidden'), emptyTitle: part(), emptyText: part() };
+  const page = { items, filters, ...elements, requests: [], ok: true, confirmed: true, reloads: 0 };
+  vm.runInNewContext(scripts('user/view-notifications')[0], {
+    console: { error() {} }, confirm: () => page.confirmed, loadNotifications: () => { page.reloads++; },
+    fetch: async (url, { method }) => { page.requests.push(`${method} ${url}`); return { ok: page.ok }; },
+    document: {
+      getElementById: (id) => elements[id], querySelector: () => ({ content: 'token' }),
+      querySelectorAll: (selector) => (selector === '.news-item' ? items : Object.values(filters)),
+    },
+  });
+  // Unread, with its button, with its label
+  page.unread = () => items.map((item) => [item.classList.contains('unread'), '.btn' in item.parts, '.tag' in item.parts]);
+  return page;
+}
+
+test('notifications: marking as read', async () => {
+  const [yes, no] = [[true, true, true], [false, false, false]];
+  const page = notificationsPage(['message', true], ['purchase', false], ['auction_won', true], ['system', true]);
+  const { items, requests, unread, markAllBtn, readError } = page;
+
+  page.ok = false;
+  items[0].parts['.btn'].click();
+  await settle();
+  assert.deepStrictEqual([unread(), readError.textContent, page.reloads], [[yes, no, yes, yes], 'Could not mark as read. Reload the page and try again.', 0]);
+
+  page.ok = true;
+  items[0].parts['.btn'].click();
+  await settle();
+  assert.deepStrictEqual([unread(), readError.textContent, page.reloads], [[no, no, yes, yes], '', 1]);
+  items[1].parts.a.click(); // read already
+  items[2].parts.a.click();
+  await settle();
+  assert.deepStrictEqual(unread(), [no, no, no, yes]);
+
+  page.confirmed = false;
+  markAllBtn.click();
+  page.confirmed = true;
+  markAllBtn.click();
+  await settle();
+  assert.deepStrictEqual(unread(), [no, no, no, no]);
+  assert.deepStrictEqual(requests, ['POST /notifications/read/0', 'POST /notifications/read/0', 'POST /notifications/read/2', 'POST /notifications/mark-all-read']);
+});
+
+test('notifications: the filters', () => {
+  const auctions = ['auction_bid', 'auction_outbid', 'auction_won', 'auction_lost', 'auction_closed', 'auction_end', 'auction_end_seller', 'auction_purchase'];
+  const { items, filters, emptyState, emptyTitle, emptyText } = notificationsPage(['message', true], ['purchase', false], ...auctions.map((type) => [type, false]));
+  const show = (filter) => {
+    filters[filter].click();
+    assert.deepStrictEqual(Object.keys(filters).filter((name) => filters[name].current), [filter]);
+    return [items.filter((item) => !item.classList.contains('hidden')).map((item) => item.dataset.type), !emptyState.classList.contains('hidden')];
+  };
+  assert.deepStrictEqual(show('unread'), [['message'], false]);
+  assert.deepStrictEqual(show('message'), [['message'], false]);
+  assert.deepStrictEqual(show('purchase'), [['purchase'], false]);
+  assert.deepStrictEqual(show('auction'), [auctions, false]);
+  assert.deepStrictEqual(show('user_report'), [[], true]);
+  assert.deepStrictEqual([emptyTitle.textContent, emptyText.textContent], ['No user_report', 'None.']);
+  assert.deepStrictEqual(show('all'), [['message', 'purchase', ...auctions], false]);
+});
+
 // --- OTHER PAGES: only the expression that builds the HTML runs ---
 const user = (v) => ({ id: 1, username: v, email: v, steam_id: v });
 const report = (v) => ({ isUserReport: true, report: { id: 1, type: v, user: user(v), reportedUser: user(v), created_at: 0 } });
 const expressions = [
   // file, the code before the expression, its variables, how often it occurs
-  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: v, senderUsername: v, sentAt: '', receivedAt: '' }), 2],
-  ['user/message', 'div.innerHTML = ', (v) => ({ msg: v, message: 'x', senderUsername: null, recipient: { username: v }, sentAt: '', receivedAt: '' }), 2],
   ['user/view-auction', 'div.innerHTML = ', (v) => ({ msg: v, row: { username: v }, rankClass: '', rankIcon: '', bidValue: '' }), 2],
   ['user/view-auction', 'wrapper.innerHTML = ', (v) => ({ username: v, bidDisplay: '', time: '', formatTime: String }), 1],
   ['admin/account-manage', 'odalUserInfo.innerHTML = ', (v) => ({ user: user(v) }), 2],

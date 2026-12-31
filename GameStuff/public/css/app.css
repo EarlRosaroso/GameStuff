@@ -150,6 +150,8 @@ button:disabled {
 .balance,
 .pack,
 .data-table,
+.bubble,
+.news-item,
 .totals > div {
     clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
     outline-offset: -4px;
@@ -594,6 +596,7 @@ button:disabled {
 }
 
 .avatar {
+    position: relative; /* holds the picture */
     display: grid;
     place-items: center;
     flex: none;
@@ -2360,6 +2363,180 @@ textarea.filter-input {
     background: var(--primary);
 }
 
+/* Chat: as high as the window, so that only the messages scroll */
+.app:has(.chat) {
+    grid-template-rows: minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 520px;
+}
+
+/* Room for the messages above a notice, also on a short screen */
+.app:has(.chat .notice) {
+    min-height: 720px;
+}
+
+.page:has(.chat) {
+    display: flex;
+    flex-direction: column;
+}
+
+.main:has(.chat) {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    padding-bottom: 20px;
+}
+
+.chat {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: 100%;
+    overflow-wrap: anywhere;
+}
+
+.chat .balance {
+    --cut: 20px;
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    min-height: 0;
+    margin: 0;
+    padding: 16px 20px;
+}
+
+.chat .pile {
+    opacity: 0.15;
+}
+
+.chat .seller {
+    flex: 1 1 260px;
+}
+
+.seller[href] {
+    color: inherit;
+    text-decoration: none;
+}
+
+.seller[href]:hover :is(h1, strong) {
+    text-decoration: underline;
+}
+
+/* A name can be 255 characters long */
+.chat h1 {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: clamp(20px, 3.6cqi, 32px);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.chat .panel {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-height: 0;
+    padding: 16px;
+}
+
+.chat .notice {
+    margin: 0;
+}
+
+.chat .panel .notice {
+    background: var(--raised);
+}
+
+#messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+}
+
+#messages .empty-state {
+    flex: 1;
+}
+
+.bubble {
+    flex: none;
+    align-self: flex-start;
+    max-width: min(85%, 640px);
+    padding: 6px 16px 10px;
+    background: var(--raised);
+}
+
+.bubble.sent {
+    align-self: flex-end;
+    background: var(--selected);
+}
+
+.bubble-text {
+    white-space: pre-wrap;
+}
+
+.bubble-time {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* Keeps its line, so the messages do not jump */
+#typingIndicator[hidden] {
+    display: block;
+    visibility: hidden;
+}
+
+.chat-input {
+    display: flex;
+    align-items: end;
+    gap: 8px;
+}
+
+.chat-input .btn {
+    flex: none;
+}
+
+.chat-input .filter-input {
+    min-width: 0;
+    max-height: 140px;
+    resize: none;
+}
+
+/* Notifications page */
+.news {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.news-item {
+    --cut: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+    padding: 14px 20px;
+    background: var(--surface);
+    overflow-wrap: anywhere;
+}
+
+.news-item .seller {
+    flex: 1 1 260px;
+}
+
+.news-item.unread {
+    background: var(--selected);
+}
+
+.news-item.unread .avatar {
+    background: var(--primary);
+}
+
 /* 5. Utilities */
 .hidden {
     display: none !important;
@@ -2447,6 +2624,10 @@ textarea.filter-input {
 
     .app-guest {
         grid-template-rows: 1fr;
+    }
+
+    .app:has(.chat) {
+        grid-template-rows: auto minmax(0, 1fr);
     }
 
     html {
