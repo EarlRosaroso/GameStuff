@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Profile;
 use Illuminate\Support\Facades\Storage;
-use Intervention\Image\Facades\Image; // Add this if you want image optimization
 
 class ProfileController extends Controller
 {
@@ -69,10 +68,6 @@ class ProfileController extends Controller
                 // From the content: a real image named x.html would be served as a web page
                 $filename = 'profile-' . $user->id . '-' . time() . '.' . $file->extension();
                 $path = $file->storeAs('profile-pictures', $filename, 'public');
-                
-                // Optional: Optimize image
-                // $image = Image::make(storage_path('app/public/' . $path));
-                // $image->fit(300, 300)->save(); // Resize to 300x300
                 
                 $profile->profile_picture = $path;
                 

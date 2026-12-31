@@ -369,4 +369,16 @@ class AccessControlTest extends CoinTestCase
     {
         $this->actingAs($this->user())->get('/test-gmail-2fa')->assertRedirect(route('user.dashboard'));
     }
+
+    public function test_the_xendit_demo_pages_and_webhook_are_gone(): void
+    {
+        $this->actingAs($this->user());
+
+        foreach (['checkout/blade', 'invoice/template', 'invoice/generate', 'invoice/download'] as $page) {
+            $this->get("/xendivel/{$page}")->assertRedirect(route('user.dashboard')); // the fallback route
+        }
+        foreach (['/pay-with-card', '/pay-with-card-email-invoice', '/pay-via-ewallet', '/xendit/webhook'] as $uri) {
+            $this->post($uri, [], ['x-callback-token' => ''])->assertStatus(405); // only the GET fallback is left there
+        }
+    }
 }
