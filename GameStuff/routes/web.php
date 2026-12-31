@@ -141,6 +141,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::get('/user/dashboard', [DashboardController::class, 'dashboard'])->name('user.dashboard');
     Route::get('/user/profile', [ProfileController::class, 'show'])->name('user.profile');
     Route::post('/user/profile', [ProfileController::class, 'update'])->name('user.profile.update');
+    Route::delete('/user/profile/picture', [ProfileController::class, 'removePicture'])->name('user.profile.remove-picture');
 
     // User Chats
     Route::get('/messages', [MessageController::class, 'index'])->name('user.messages');

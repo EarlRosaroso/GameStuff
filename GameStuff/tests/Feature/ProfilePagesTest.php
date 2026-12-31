@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\MarketTransaction;
+use App\Models\Profile;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
@@ -179,6 +182,75 @@ class ProfilePagesTest extends CoinTestCase
         foreach (['viewer@', 'second@', 'Rate this seller', 'Report user'] as $text) {
             $this->assertStringNotContainsString($text, $own);
         }
+    }
+
+    public function test_the_owner_can_remove_the_picture(): void
+    {
+        Storage::fake('public');
+        [$user, $other] = [$this->user(), $this->user()];
+        foreach ([[$user, 'mine'], [$other, 'theirs']] as [$owner, $name]) {
+            Storage::disk('public')->put("profile-pictures/$name.png", $name);
+            $owner->profile()->create(['profile_code' => $name, 'profile_picture' => "profile-pictures/$name.png", 'bio' => 'My bio', 'location' => 'Manila']);
+        }
+        $url = '/user/profile/picture';
+        $remove = fn () => $this->actingAs($user->fresh())->followingRedirects()->delete($url, ['user_id' => $other->id, 'profile_picture' => 'profile-pictures/theirs.png']);
+        $letter = '/avatar" aria-hidden="true">\s*' . preg_quote(mb_strtoupper(mb_substr($user->username, 0, 1)), '/') . '\s*<\/span>/';
+
+        $this->delete($url)->assertRedirect('/login');
+        $this->actingAs($user)->get($url)->assertNotFound();
+        Storage::disk('public')->assertExists('profile-pictures/mine.png');
+        $this->get("/profile/$other->username")->assertSee('theirs.png')->assertDontSee('Remove picture');
+        $main = $this->main($this->get('/user/profile'));
+        $this->assertDoesNotMatchRegularExpression($letter, $main);
+        $this->assertMatchesRegularExpression('/<form[^>]+action="' . preg_quote(route('user.profile.remove-picture'), '/') . '">\s*<input[^>]+name="_token"[^>]*>\s*<input[^>]+name="_method" value="DELETE">/', $main);
+        $this->assertStringContainsString("getElementById('removePictureModal')", $main);
+        $this->assertStringContainsString('<dialog id="removePictureModal"', $main);
+
+        $page = $remove()->assertDontSee('mine.png')->assertDontSee('Remove picture');
+        $this->assertShownOnce('Your profile picture was removed.', $page);
+        $this->assertMatchesRegularExpression($letter, $this->main($page));
+        Storage::disk('public')->assertMissing('profile-pictures/mine.png');
+        Storage::disk('public')->assertExists('profile-pictures/theirs.png');
+        $this->assertSame([null, 'My bio', 'Manila'], array_values($user->fresh()->profile->only('profile_picture', 'bio', 'location')));
+        $this->assertSame('profile-pictures/theirs.png', $other->fresh()->profile->profile_picture);
+
+        $this->assertShownOnce('You have no profile picture to remove.', $remove());
+
+        $user->fresh()->profile->update(['profile_picture' => 'profile-pictures/gone.png']); // the file is already missing
+        $this->assertShownOnce('Your profile picture was removed.', $remove());
+        $this->assertNull($user->fresh()->profile->profile_picture);
+    }
+
+    public function test_an_owner_without_a_profile_has_no_picture_to_remove(): void
+    {
+        $user = $this->user();
+        foreach (['/user/profile', "/profile/$user->username"] as $url) {
+            $this->assertStringNotContainsString('Remove picture', $this->main($this->actingAs($user)->get($url)));
+        }
+    }
+
+    public function test_a_failed_save_keeps_the_picture_file(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('profile-pictures/mine.png', 'x');
+        $user = $this->user();
+        $user->profile()->create(['profile_code' => 'A1', 'profile_picture' => 'profile-pictures/mine.png']);
+        Profile::saving(fn () => throw new \RuntimeException('The save failed'));
+
+        $this->actingAs($user)->delete('/user/profile/picture')->assertStatus(500);
+        Storage::disk('public')->assertExists('profile-pictures/mine.png');
+    }
+
+    public function test_a_picture_file_that_cannot_be_deleted_is_logged(): void
+    {
+        Storage::shouldReceive('disk->delete')->once()->with('profile-pictures/locked.png')->andReturn(false);
+        Log::spy();
+        $user = $this->user();
+        $user->profile()->create(['profile_code' => 'A1', 'profile_picture' => 'profile-pictures/locked.png']);
+
+        $this->actingAs($user)->delete('/user/profile/picture')->assertRedirect('/user/profile');
+        $this->assertNull($user->fresh()->profile->profile_picture);
+        Log::shouldHaveReceived('error')->once()->withArgs(fn ($message, $context) => $context === ['path' => 'profile-pictures/locked.png']);
     }
 
     public function test_emails_are_masked(): void
