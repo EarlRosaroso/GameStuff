@@ -50,12 +50,7 @@
         </x-rarity-tile>
     @endif
 @else
-<div class="item-card"
-    data-appid="{{ $item->appid }}"
-    data-type="{{ $isAuction ? 'auction' : 'market' }}"
-    data-price="{{ $amount }}"
-    data-name="{{ strtolower($item->name) }}"
-    data-created="{{ $item->created_at->timestamp }}">
+<div class="item-card">
     <a href="{{ $url }}" class="item-link" @if ($needsLogin) onclick="showGuestLoginModal(); return false" @endif>
         <x-rarity-tile :item="$item" class="item-tile">
             <x-steam-image :item="$item" />

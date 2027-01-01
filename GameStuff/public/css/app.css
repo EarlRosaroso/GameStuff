@@ -137,7 +137,6 @@ button:disabled {
 .btn,
 .nav-btn,
 .filter-modal-btn,
-.apply-filters-btn,
 .modal-btn,
 .icon-btn,
 .search-box,
@@ -386,7 +385,6 @@ button:disabled {
 .btn,
 .nav-btn,
 .filter-modal-btn,
-.apply-filters-btn,
 .modal-btn {
     display: inline-flex;
     align-items: center;
@@ -412,7 +410,6 @@ button:disabled {
 .list-btn,
 .price-form .btn,
 .open-relist-modal,
-.apply-filters-btn,
 .modal-btn.primary {
     background: var(--primary);
     color: #fff;
@@ -422,17 +419,14 @@ button:disabled {
 .list-btn:hover,
 .price-form .btn:hover,
 .open-relist-modal:hover,
-.apply-filters-btn:hover,
 .modal-btn.primary:hover {
     background: var(--primary-dark);
 }
 
-.apply-filters-btn.secondary,
 .modal-btn.secondary {
     background: var(--raised);
 }
 
-.apply-filters-btn.secondary:hover,
 .modal-btn.secondary:hover {
     background: var(--border);
 }
@@ -450,7 +444,6 @@ button:disabled {
     margin: 24px 0 18px;
 }
 
-.nav-btn.active,
 .nav-btn[aria-current] {
     background: var(--text);
     color: var(--bg);
@@ -730,10 +723,6 @@ dialog.modal:not([open]) {
     max-width: 900px;
 }
 
-.modal-title {
-    padding-right: 44px;
-}
-
 .modal-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -777,8 +766,8 @@ dialog.modal:not([open]) {
     scroll-margin-top: 62px; /* the market page has its tabs above the section */
 }
 
-#listed {
-    scroll-margin-top: 9999px; /* the start of the market page */
+#listed:not(.filtered) {
+    scroll-margin-top: 9999px; /* the start of the market page, unless a filter or page link led here */
 }
 
 .listing-section.active {
@@ -1114,15 +1103,18 @@ dialog.modal:not([open]) {
     gap: 0 14px;
     min-height: 92px;
     padding: 0 24px;
-    border: 0;
-    text-align: left;
+    text-decoration: none;
 }
 
 .game-banner[data-game='570'] {
     --rarity: #b5303c;
 }
 
-.game-banner[aria-pressed='true'] {
+a.game-banner:hover {
+    color: #fff;
+}
+
+.game-banner[aria-current] {
     box-shadow: inset 0 -5px #fff;
 }
 

@@ -2,9 +2,6 @@
     <h1 class="visually-hidden">Market</h1>
     <x-notices />
 
-    @php
-        $endingSoon = $AuctionItems->sortBy('end_time')->take(3);
-    @endphp
     @if ($endingSoon->isNotEmpty())
         <section class="ending-soon" aria-label="Auctions ending soon">
             @foreach ($endingSoon as $item)
@@ -16,16 +13,17 @@
     <div class="game-banners" role="group" aria-label="Filter market items by game">
         @foreach ([730 => 'Counter-Strike 2', 570 => 'Dota 2'] as $appid => $game)
             @php
-                $gameItems = $ListedItems->where('appid', $appid);
-                $pictured = $gameItems->firstWhere('icon_url');
+                $count = $marketCounts[$appid] ?? 0;
+                $chosen = $marketFilters->game === (string) $appid;
             @endphp
-            <button type="button" class="game-banner" data-game="{{ $appid }}" aria-pressed="false" onclick="showGame('{{ $appid }}')">
+            {{-- A second click shows all games again --}}
+            <a class="game-banner" data-game="{{ $appid }}" href="{{ $marketFilters->url(['game' => $chosen ? null : $appid]) }}" @if ($chosen) aria-current="true" @endif>
                 <strong>{{ $game }}</strong>
-                <span>{{ number_format($gameItems->count()) }} {{ Str::plural('item', $gameItems->count()) }}</span>
-                @if ($pictured)
-                    <x-steam-image :item="$pictured" />
+                <span>{{ number_format($count) }} {{ Str::plural('item', $count) }}</span>
+                @if ($pictured[$appid])
+                    <x-steam-image :item="$pictured[$appid]" />
                 @endif
-            </button>
+            </a>
         @endforeach
     </div>
 
@@ -48,7 +46,7 @@
             <p class="recommendation-summary">{{ $summary }}</p>
         @endif
 
-        <div class="items-grid" id="recommendedItemsContainer">
+        <div class="items-grid">
             @forelse ($RecommendedItems as $item)
                 <x-item-card :item="$item" />
             @empty
@@ -60,117 +58,23 @@
         </div>
     </div>
 
-    <div id="listed" class="listing-section active">
-        <div class="listing-header">
-            <h2 class="section-title">Market items</h2>
-            <div class="button-row">
-                <button type="button" class="btn hidden" id="allGamesBtn" onclick="showGame('all')">All games</button>
-                <button type="button" class="filter-modal-btn" id="marketFilterModalBtn">Filter options</button>
-            </div>
-        </div>
-
-        <div class="items-grid" id="marketItemsContainer">
-            @forelse ($ListedItems as $item)
-                <x-item-card :item="$item" />
-            @empty
-                <div class="empty-state">
-                    <h3>No market items found</h3>
-                    <p>There are no market items available at the moment.</p>
-                </div>
-            @endforelse
-        </div>
+    <div id="listed" @class(['listing-section active', 'filtered' => Str::contains(request()->getQueryString() ?? '', 'market_')])>
+        <x-market-list name="Market items" :pages="$ListedItems" :total="$marketCounts->sum()" :filters="$marketFilters" />
     </div>
 
     <div id="auction" class="listing-section">
-        <div class="listing-header">
-            <h2 class="section-title">Auction items</h2>
-            <button type="button" class="filter-modal-btn" id="auctionFilterModalBtn">Filter options</button>
-        </div>
-
-        <div class="items-grid" id="auctionItemsContainer">
-            @forelse ($AuctionItems as $item)
-                <x-item-card :item="$item" />
-            @empty
-                <div class="empty-state">
-                    <h3>No auction items found</h3>
-                    <p>There are no auction items available at the moment.</p>
-                </div>
-            @endforelse
-        </div>
+        <x-market-list name="Auction items" :pages="$AuctionItems" :total="$auctionCount" :filters="$auctionFilters" />
     </div>
 
-    @foreach (['market' => 'Market', 'auction' => 'Auction'] as $key => $name)
-        <div id="{{ $key }}FilterModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="{{ $key }}FilterTitle">
-            <div class="modal-content">
-                <button type="button" class="close-btn" aria-label="Close" onclick="close{{ $name }}FilterModal()">&times;</button>
-                <h2 class="modal-title" id="{{ $key }}FilterTitle">Filter {{ strtolower($name) }} items</h2>
-                <div>
-                    <label class="filter-label" for="{{ $key }}Game">Game</label>
-                    <select class="filter-select" id="{{ $key }}Game">
-                        <option value="all">All games</option>
-                        <option value="570">Dota 2</option>
-                        <option value="730">Counter-Strike 2</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="filter-label" for="{{ $key }}PriceRange">Price range (e.g. 1-100)</label>
-                    <input type="text" class="filter-input" id="{{ $key }}PriceRange" placeholder="Min - Max">
-                </div>
-                <div>
-                    <label class="filter-label" for="{{ $key }}SortBy">Sort by</label>
-                    <select class="filter-select" id="{{ $key }}SortBy">
-                        <option value="newest">Newest first</option>
-                        <option value="price-low">Price: low to high</option>
-                        <option value="price-high">Price: high to low</option>
-                        <option value="name">Name: A to Z</option>
-                    </select>
-                </div>
-                <div class="modal-buttons">
-                    <button type="button" class="apply-filters-btn" id="{{ $key }}ApplyFilters" onclick="apply{{ $name }}Filters()">Apply filters</button>
-                    <button type="button" class="apply-filters-btn secondary" id="{{ $key }}ResetFilters" onclick="reset{{ $name }}Filters()">Reset filters</button>
-                </div>
-            </div>
-        </div>
-    @endforeach
-
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
-        // Dashboard-specific JavaScript
         document.addEventListener('DOMContentLoaded', function() {
-            // Initialize filter modals
-            const marketFilterBtn = document.getElementById('marketFilterModalBtn');
-            const auctionFilterBtn = document.getElementById('auctionFilterModalBtn');
-            
-            if (marketFilterBtn) {
-                marketFilterBtn.addEventListener('click', openMarketFilterModal);
-            }
-            
-            if (auctionFilterBtn) {
-                auctionFilterBtn.addEventListener('click', openAuctionFilterModal);
-            }
-
-            // Close modals when clicking outside
-            document.addEventListener('click', (e) => {
-                if(e.target.id === 'marketFilterModal') {
-                    closeMarketFilterModal();
-                }
-                if(e.target.id === 'auctionFilterModal') {
-                    closeAuctionFilterModal();
-                }
-            });
-
-            // Close modals with Escape key
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    closeMarketFilterModal();
-                    closeAuctionFilterModal();
-                }
-            });
-
             // Search functionality
             const searchBox = document.getElementById('searchBox');
             const searchResults = document.getElementById('searchResults');
             let searchTimeout = null;
+
+            // The box keeps the name that the open list is filtered by
+            searchBox.value = new URL(location.href).searchParams.get(location.hash === '#auction' ? 'auction_search' : 'market_search') ?? '';
 
             searchBox.addEventListener('input', function() {
                 clearTimeout(searchTimeout);
@@ -178,13 +82,20 @@
 
                 if (query.length < 2) {
                     searchResults.style.display = 'none';
-                    showFilteredItems();
                     return;
                 }
 
                 searchTimeout = setTimeout(() => {
                     performSearch(query);
                 }, 400);
+            });
+
+            // Without a picked item: the name as typed, in the section that is open
+            searchBox.addEventListener('keydown', function(event) {
+                if (event.key !== 'Enter' || event.isComposing) return;
+
+                clearTimeout(searchTimeout);
+                openSearch(this.value.trim(), document.querySelector('.listing-section.active').id, ['page']);
             });
 
             // Close search results when clicking outside
@@ -202,269 +113,44 @@
                 clearTimeout(searchTimeout);
                 searchBox.value = row.dataset.name;
                 searchResults.style.display = 'none';
-                openSection(row.dataset.type === 'auction' ? '#auction' : '#listed');
-                filterItemsBySearch(row.dataset.name);
-                document.querySelector('.nav-row').scrollIntoView();
+                // The other filters could hide the picked item
+                openSearch(row.dataset.name, row.dataset.type, ['page', 'game', 'price']);
             });
 
-            document.querySelectorAll('.nav-btn').forEach(tab => tab.addEventListener('click', e => {
+            document.querySelectorAll(tabs).forEach(tab => tab.addEventListener('click', e => {
                 if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab or window
                 e.preventDefault();
                 openSection(tab.hash);
             }));
         });
 
-        // Filter Modal functions
-        function openMarketFilterModal() {
-            const modal = document.getElementById('marketFilterModal');
-            modal.classList.remove('hidden');
-        }
-
-        function closeMarketFilterModal() {
-            const modal = document.getElementById('marketFilterModal');
-            modal.classList.add('hidden');
-        }
-
-        function openAuctionFilterModal() {
-            const modal = document.getElementById('auctionFilterModal');
-            modal.classList.remove('hidden');
-        }
-
-        function closeAuctionFilterModal() {
-            const modal = document.getElementById('auctionFilterModal');
-            modal.classList.add('hidden');
-        }
-
-        // The game banners set the game of the market filter, a second click shows all games again
-        function showGame(appid) {
-            const game = document.getElementById('marketGame');
-            openSection('#listed');
-            game.value = game.value === appid ? 'all' : appid;
-            applyMarketFilters();
-        }
-
-        // Filter functions for Market Items
-        function applyMarketFilters() {
-            const gameFilter = document.getElementById('marketGame').value;
-            const priceRange = document.getElementById('marketPriceRange').value;
-            const sortBy = document.getElementById('marketSortBy').value;
-            
-            console.log('Applying market filters:', { gameFilter, priceRange, sortBy });
-            
-            let items = Array.from(document.querySelectorAll('#marketItemsContainer .item-card'));
-            let visibleItems = 0;
-            
-            // Apply filters
-            items.forEach(item => {
-                let shouldShow = true;
-                
-                // Game filter
-                if (gameFilter !== 'all') {
-                    const itemAppId = item.getAttribute('data-appid');
-                    if (itemAppId !== gameFilter) {
-                        shouldShow = false;
-                    }
-                }
-                
-                // Price range filter
-                if (priceRange.trim() !== '') {
-                    const priceRanges = priceRange.split('-').map(p => p.trim());
-                    if (priceRanges.length === 2) {
-                        const minPrice = parseInt(priceRanges[0]) || 0;
-                        const maxPrice = parseInt(priceRanges[1]) || Infinity;
-                        const itemPrice = parseInt(item.getAttribute('data-price'));
-                        
-                        if (itemPrice < minPrice || itemPrice > maxPrice) {
-                            shouldShow = false;
-                        }
-                    }
-                }
-                
-                // Show/hide item
-                if (shouldShow) {
-                    item.style.display = '';
-                    visibleItems++;
-                } else {
-                    item.style.display = 'none';
-                }
-            });
-            
-            // Sort items
-            sortMarketItems(sortBy);
-            
-            // Update UI
-            updateMarketFilterResults(visibleItems, items.length);
-            
-            // Close modal
-            closeMarketFilterModal();
-        }
-        
-        function sortMarketItems(sortBy) {
-            const container = document.getElementById('marketItemsContainer');
-            const items = Array.from(container.querySelectorAll('.item-card'));
-            
-            items.sort((a, b) => {
-                switch(sortBy) {
-                    case 'price-low':
-                        return parseInt(a.getAttribute('data-price')) - parseInt(b.getAttribute('data-price'));
-                    case 'price-high':
-                        return parseInt(b.getAttribute('data-price')) - parseInt(a.getAttribute('data-price'));
-                    case 'name':
-                        return a.getAttribute('data-name').localeCompare(b.getAttribute('data-name'));
-                    case 'newest':
-                    default:
-                        return parseInt(b.getAttribute('data-created')) - parseInt(a.getAttribute('data-created'));
-                }
-            });
-            
-            // Re-append items in sorted order
-            items.forEach(item => container.appendChild(item));
-        }
-        
-        function updateMarketFilterResults(visibleCount, totalCount) {
-            const sectionTitle = document.querySelector('#listed .section-title');
-            const game = document.getElementById('marketGame').value;
-
-            document.querySelectorAll('.game-banner').forEach(banner => banner.setAttribute('aria-pressed', banner.dataset.game === game));
-            document.getElementById('allGamesBtn').classList.toggle('hidden', game === 'all');
-            
-            if (visibleCount === 0) {
-                sectionTitle.textContent = 'No market items match your filters';
-            } else if (visibleCount === totalCount) {
-                sectionTitle.textContent = 'Market items';
-            } else {
-                sectionTitle.textContent = `Market items (${visibleCount} of ${totalCount})`;
-            }
-        }
-        
-        function resetMarketFilters() {
-            document.getElementById('marketGame').value = 'all';
-            document.getElementById('marketPriceRange').value = '';
-            document.getElementById('marketSortBy').value = 'newest';
-            
-            applyMarketFilters();
-        }
-
-        // Filter functions for Auction Items
-        function applyAuctionFilters() {
-            const gameFilter = document.getElementById('auctionGame').value;
-            const priceRange = document.getElementById('auctionPriceRange').value;
-            const sortBy = document.getElementById('auctionSortBy').value;
-            
-            console.log('Applying auction filters:', { gameFilter, priceRange, sortBy });
-            
-            let items = Array.from(document.querySelectorAll('#auctionItemsContainer .item-card'));
-            let visibleItems = 0;
-            
-            // Apply filters
-            items.forEach(item => {
-                let shouldShow = true;
-                
-                // Game filter
-                if (gameFilter !== 'all') {
-                    const itemAppId = item.getAttribute('data-appid');
-                    if (itemAppId !== gameFilter) {
-                        shouldShow = false;
-                    }
-                }
-                
-                // Price range filter
-                if (priceRange.trim() !== '') {
-                    const priceRanges = priceRange.split('-').map(p => p.trim());
-                    if (priceRanges.length === 2) {
-                        const minPrice = parseInt(priceRanges[0]) || 0;
-                        const maxPrice = parseInt(priceRanges[1]) || Infinity;
-                        const itemPrice = parseInt(item.getAttribute('data-price'));
-                        
-                        if (itemPrice < minPrice || itemPrice > maxPrice) {
-                            shouldShow = false;
-                        }
-                    }
-                }
-                
-                // Show/hide item
-                if (shouldShow) {
-                    item.style.display = '';
-                    visibleItems++;
-                } else {
-                    item.style.display = 'none';
-                }
-            });
-            
-            // Sort items
-            sortAuctionItems(sortBy);
-            
-            // Update UI
-            updateAuctionFilterResults(visibleItems, items.length);
-            
-            // Close modal
-            closeAuctionFilterModal();
-        }
-        
-        function sortAuctionItems(sortBy) {
-            const container = document.getElementById('auctionItemsContainer');
-            const items = Array.from(container.querySelectorAll('.item-card'));
-            
-            items.sort((a, b) => {
-                switch(sortBy) {
-                    case 'price-low':
-                        return parseInt(a.getAttribute('data-price')) - parseInt(b.getAttribute('data-price'));
-                    case 'price-high':
-                        return parseInt(b.getAttribute('data-price')) - parseInt(a.getAttribute('data-price'));
-                    case 'name':
-                        return a.getAttribute('data-name').localeCompare(b.getAttribute('data-name'));
-                    case 'newest':
-                    default:
-                        return parseInt(b.getAttribute('data-created')) - parseInt(a.getAttribute('data-created'));
-                }
-            });
-            
-            // Re-append items in sorted order
-            items.forEach(item => container.appendChild(item));
-        }
-        
-        function updateAuctionFilterResults(visibleCount, totalCount) {
-            const sectionTitle = document.querySelector('#auction .section-title');
-            
-            if (visibleCount === 0) {
-                sectionTitle.textContent = 'No auction items match your filters';
-            } else if (visibleCount === totalCount) {
-                sectionTitle.textContent = 'Auction items';
-            } else {
-                sectionTitle.textContent = `Auction items (${visibleCount} of ${totalCount})`;
-            }
-        }
-        
-        function resetAuctionFilters() {
-            document.getElementById('auctionGame').value = 'all';
-            document.getElementById('auctionPriceRange').value = '';
-            document.getElementById('auctionSortBy').value = 'newest';
-            
-            applyAuctionFilters();
-        }
+        // The links to the sections; the page links of a list look the same
+        const tabs = '.nav-btn[href^="#"]';
 
         // Helper functions
-        // Without a search, only the filters decide what shows
-        function showFilteredItems() {
-            $('.item-card').show();
-            applyMarketFilters();
-            applyAuctionFilters();
+        // Loads the list filtered by name, without the named filters
+        function openSearch(name, section, dropped) {
+            const [hash, prefix] = section === 'auction' ? ['#auction', 'auction_'] : ['#listed', 'market_'];
+            const url = new URL(location.href);
+
+            dropped.forEach(filter => url.searchParams.delete(prefix + filter));
+            url.searchParams.set(prefix + 'search', name);
+            url.hash = hash;
+            location.assign(url.href);
         }
 
         function performSearch(query) {
             const isStale = () => searchBox.value.trim() !== query;
             const showUnavailable = () => {
                 if (isStale()) return;
-                searchResults.innerHTML = '<div class="result-item">Search is unavailable right now</div>';
-                showFilteredItems();
+                searchResults.innerHTML = '<div class="result-item">Suggestions are unavailable right now. Press Enter to search by name.</div>';
             };
 
             // Only opened here, so a late answer cannot reopen a closed dropdown
             searchResults.innerHTML = '<div class="result-item">Searching...</div>';
             searchResults.style.display = 'block';
-            filterItemsBySearch(query);
 
-            $.get('http://127.0.0.1:8001/search-ai', { query: query }, function(response) {
+            fetch('http://127.0.0.1:8001/search-ai?' + new URLSearchParams({ query })).then(answer => answer.json()).then(response => {
                 if (!response.success) return showUnavailable();
                 if (isStale()) return;
 
@@ -472,31 +158,7 @@
                     <button type="button" class="result-item" data-name="${escapeHtml(item.name)}" data-type="${escapeHtml(item.type)}">
                         ${escapeHtml(item.name)} <span class="muted">${item.type === 'auction' ? 'Auction' : 'Market'}</span>
                     </button>`).join('') || '<div class="result-item">No results found</div>';
-
-                $('.listing-section.active .item-card').each(function() {
-                    const boxName = $(this).find('.item-name').text().toLowerCase();
-                    const match = response.results.some(item =>
-                        item.name.toLowerCase() === boxName || boxName.includes(item.name.toLowerCase())
-                    );
-                    $(this).toggle(match);
-                });
-            }).fail(showUnavailable);
-        }
-
-        function filterItemsBySearch(query) {
-            const activeSection = document.querySelector('.listing-section.active');
-            const items = activeSection.querySelectorAll('.item-card');
-            let hasMatches = false;
-            
-            items.forEach(item => {
-                const itemName = item.querySelector('.item-name').textContent.toLowerCase();
-                if (itemName.includes(query.toLowerCase())) {
-                    item.style.display = '';
-                    hasMatches = true;
-                } else {
-                    item.style.display = 'none';
-                }
-            });
+            }).catch(showUnavailable);
         }
 
         // The section in the address, like #auction, so links from other pages open it too
@@ -504,7 +166,7 @@
             const type = ['auction', 'recommended'].find(id => location.hash === '#' + id) ?? 'listed';
 
             document.querySelectorAll('.listing-section').forEach(section => section.classList.toggle('active', section.id === type));
-            document.querySelectorAll('.nav-btn, .side-nav a[href*="#"]').forEach(link => {
+            document.querySelectorAll(`${tabs}, .side-nav a[href*="#"]`).forEach(link => {
                 if (link.hash === '#' + type) {
                     link.setAttribute('aria-current', 'page');
                 } else {
