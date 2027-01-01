@@ -1211,7 +1211,8 @@ function auctionPage(buyoutPrice, signedIn = true) {
     .replace('@json($item->id)', '7').replace('@json($buyoutPrice)', JSON.stringify(buyoutPrice)).replace('@json($currentBid)', '10'), {
     document: { addEventListener: (_, run) => run(), getElementById: (id) => ids[id] ?? null, querySelector: () => ({ content: 'token' }), createElement: element },
     setInterval() {}, connectChat: () => ({ on() {}, emit() {} }),
-    fetch: async (url, { body }) => {
+    fetch: async (url, { body } = {}) => {
+      if (url === '/auctions/7/leaderboard') return { ok: true, json: async () => [] };
       page.requests.push(JSON.parse(body).amount);
       const data = page.reply();
       return { ok: data.success, status: 200, text: async () => JSON.stringify(data) };
@@ -1222,6 +1223,12 @@ function auctionPage(buyoutPrice, signedIn = true) {
   page.status = () => ids['auction-bidStatus'].textContent;
   return page;
 }
+
+test('view-auction: the leaderboard loads when the chat server never connects', async () => {
+  const page = auctionPage(null);
+  await new Promise(setImmediate);
+  assert.strictEqual(page.ids['auction-leaderboard-rows'].innerHTML, '<p class="muted">No bids yet.</p>');
+});
 
 test('view-auction: a bid below the buyout price, or without one, is sent at once', async () => {
   for (const [buyoutPrice, amount] of [[80, 79], [null, 5000]]) {
