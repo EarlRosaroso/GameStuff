@@ -306,6 +306,8 @@
                 }
             });
 
+            loadLeaderboard(); // not only on connect: the chat server may be down
+
             const socket = connectChat();
 
             socket.on('connect', () => {
