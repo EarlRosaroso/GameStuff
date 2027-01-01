@@ -11,6 +11,7 @@ node_modules/
 vendor/
 !GameStuff/resources/views/vendor/
 __pycache__/
+graphify-out/
 *.log
 
 # Open trade offers saved by the bots
