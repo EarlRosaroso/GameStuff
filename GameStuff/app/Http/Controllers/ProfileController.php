@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\AuctionItem;
+use App\Models\MarketItem;
 use App\Models\Profile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +21,9 @@ class ProfileController extends Controller
             $profile->image_timestamp = $profile->updated_at->timestamp;
         }
 
-        return view('user.profile.profile', compact('user', 'profile'));
+        $listings = $this->listings($user);
+
+        return view('user.profile.profile', compact('user', 'profile', 'listings'));
     }
 
     public function update(Request $request)
@@ -102,7 +106,25 @@ class ProfileController extends Controller
             $profile->image_timestamp = $profile->updated_at->timestamp;
         }
 
-        return view('user.profile.profile', compact('user', 'profile'));
+        $listings = $this->listings($user);
+
+        return view('user.profile.profile', compact('user', 'profile', 'listings'));
+    }
+
+    /** What a buyer can buy or bid on from this user now: market items, then auctions, newest first */
+    private function listings($user)
+    {
+        $onSale = fn ($query) => $query->with('user.profile')
+            ->notTakenDown()
+            ->where('user_id', $user->id)
+            ->where('bot_status', 'holding')
+            ->where('is_sold', 0)
+            ->where('trade_locked_until', '<', now())
+            ->latest();
+
+        return $onSale(MarketItem::query())->get()->concat(
+            $onSale(AuctionItem::query())->where('listing_status', 1)->where('end_time', '>', now())->get()
+        );
     }
 
     public function removePicture()
