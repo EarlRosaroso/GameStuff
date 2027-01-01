@@ -72,7 +72,7 @@ php artisan test
 
 To change a table, add a new migration and make the same change in `schema.sql`. A test fails if they differ.
 
-For the chat server and bots, run `node --test services.test.js` in the main folder. It does not log in to Steam. For the text shown by the pages, run `node --test views.test.js`. For the AI search, install its packages (see below) and run `python -m unittest test_search` in `GameStuff/python`.
+For the chat server and bots, run `node --test tests/services.test.js` in the main folder. It does not log in to Steam. For the text shown by the pages, run `node --test tests/views.test.js`. For the AI search, install its packages (see below) and run `python -m unittest test_search` in `GameStuff/python`.
 
 ## AI search
 

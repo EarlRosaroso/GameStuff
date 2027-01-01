@@ -1,4 +1,4 @@
-// Run with: node --test services.test.js (needs npm install in ChatServer, BNSBot and AUCBot)
+// Run with: node --test tests/services.test.js (needs npm install in ChatServer, BNSBot and AUCBot)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
@@ -10,8 +10,8 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const WebSocket = require('./ChatServer/node_modules/ws');
-const ETradeOfferState = require('./BNSBot/node_modules/steam-tradeoffer-manager/resources/ETradeOfferState');
+const WebSocket = require('../ChatServer/node_modules/ws');
+const ETradeOfferState = require('../BNSBot/node_modules/steam-tradeoffer-manager/resources/ETradeOfferState');
 
 const SECRET = 'test-secret';
 
@@ -120,14 +120,14 @@ const settle = () => sleep(100); // real time, also while a test replaces setTim
 
 before(async () => {
   // Checked first: afterwards the module is cached with a token
-  for (const file of ['./ChatServer/chat.js', './BNSBot/bot1.js', './AUCBot/bot2.js']) {
+  for (const file of ['../ChatServer/chat.js', '../BNSBot/bot1.js', '../AUCBot/bot2.js']) {
     process.env.INTERNAL_API_TOKEN = '';
     assert.throws(() => require(file), /INTERNAL_API_TOKEN is missing/);
   }
   assert.strictEqual(servers.length, 0);
 
   process.env.INTERNAL_API_TOKEN = SECRET;
-  chat = await start('./ChatServer/chat.js');
+  chat = await start('../ChatServer/chat.js');
 });
 
 after(() => {
@@ -198,7 +198,7 @@ test('a token made by the Laravel code is accepted', async () => {
   const token = execFileSync('php', ['-r', `
     namespace App\\Models { class User { public $id = 7; public $username = 'Zoë/ü'; } }
     namespace { function config() { return '${SECRET}'; } require 'GameStuff/app/Services/ChatServer.php';
-      echo App\\Services\\ChatServer::token(new App\\Models\\User); }`], { cwd: __dirname, encoding: 'utf8' });
+      echo App\\Services\\ChatServer::token(new App\\Models\\User); }`], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
 
   const client = await connect(token);
   assert.strictEqual(client.refused, false);
@@ -288,8 +288,8 @@ test('an item page shows how many people view it, and nothing about who they are
 });
 
 for (const [file, port, report] of [
-  ['./BNSBot/bot1.js', 3001, 'bot/update-status'],
-  ['./AUCBot/bot2.js', 3002, 'auction-bot/update-status-auction'],
+  ['../BNSBot/bot1.js', 3001, 'bot/update-status'],
+  ['../AUCBot/bot2.js', 3002, 'auction-bot/update-status-auction'],
 ]) {
   test(`${path.basename(file)} only works for Laravel and proves itself to it`, async () => {
     const bot = await start(file);

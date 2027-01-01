@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { token: internalToken, requireInternalToken } = require('../internal-token');
+const { token: internalToken, requireInternalToken } = require('../shared/internal-token');
 
 const app = express();
 const server = http.createServer(app);
