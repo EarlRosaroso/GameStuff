@@ -4,6 +4,16 @@ A marketplace for trading, auctioning and collecting CS2 and Dota 2 items.
 
 A school and portfolio project, not a live service. Keep PayMongo on test keys: GSCoins are not real money. Trading real items for money is against Steam's terms, so do not run it for the public.
 
+## Screenshots
+
+Made with demo accounts and sample items.
+
+![Home page](docs/screenshots/market.jpg)
+![Market for a signed-in user](docs/screenshots/dashboard.jpg)
+![Auction page](docs/screenshots/auction.jpg)
+![Watchlist](docs/screenshots/watchlist.jpg)
+![Wallet](docs/screenshots/wallet.jpg)
+
 ## What it does
 
 - Buy and sell items at a fixed price, or by auction with live bidding
