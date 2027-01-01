@@ -1,8 +1,8 @@
 // Steam login and the shared secret come from .env in this folder (see .env.example)
 process.loadEnvFile(require('path').join(__dirname, '.env'));
 
-const { token: internalToken, requireInternalToken } = require('../internal-token');
-const { retryRefused } = require('../retry-refused');
+const { token: internalToken, requireInternalToken } = require('../shared/internal-token');
+const { retryRefused } = require('../shared/retry-refused');
 const SteamUser = require('steam-user');
 const SteamCommunity = require('steamcommunity');
 const TradeOfferManager = require('steam-tradeoffer-manager');

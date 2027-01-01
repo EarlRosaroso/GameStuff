@@ -1,10 +1,10 @@
-// Run with: node --test views.test.js. Runs the HTML-building code of the Blade pages with hostile values.
+// Run with: node --test tests/views.test.js. Runs the HTML-building code of the Blade pages with hostile values.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
 
-const read = (file) => readFileSync(`${__dirname}/GameStuff/${file}`, 'utf8').replaceAll('\r\n', '\n');
+const read = (file) => readFileSync(`${__dirname}/../GameStuff/${file}`, 'utf8').replaceAll('\r\n', '\n');
 const view = (name) => read(`resources/views/${name}.blade.php`);
 const helper = read('public/js/escape-html.js');
 
