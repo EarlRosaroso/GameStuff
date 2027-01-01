@@ -16,7 +16,7 @@ Scheduled maintenance is defined in `app/Console/Kernel.php`. Keep this running 
 php artisan schedule:work
 ```
 
-The schedules close expired auctions hourly, unlock tradable items hourly, close incomplete listings every five minutes, and lift expired user restrictions once daily.
+The schedules close expired auctions every minute, unlock tradable items hourly, close incomplete listings every five minutes, and lift expired user restrictions every five minutes.
 
 ## Database
 
