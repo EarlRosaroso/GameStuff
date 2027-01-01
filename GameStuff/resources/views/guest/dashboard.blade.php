@@ -133,17 +133,7 @@
         </div>
     </div>
 
-    <div id="guestLoginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="guestLoginTitle">
-        <div class="modal-content">
-            <h2 id="guestLoginTitle">Sign in required</h2>
-            <p>You need to be logged in to view auctions, bid on auctions, and interact with other members of the community.</p>
-            <div class="modal-buttons">
-                <a href="{{ route('login') }}" class="modal-btn primary">Sign in</a>
-                <a href="{{ route('register') }}" class="modal-btn secondary">Create account</a>
-                <button type="button" class="modal-btn secondary" onclick="closeGuestLoginModal()">Cancel</button>
-            </div>
-        </div>
-    </div>
+    <x-guest-login-modal />
 
     <script>
         // Filter modal functions
@@ -154,17 +144,6 @@
 
         function closeFilterModal() {
             const modal = document.getElementById('filterModal');
-            modal.classList.add('hidden');
-        }
-
-        // Guest login modal functions
-        function showGuestLoginModal() {
-            const modal = document.getElementById('guestLoginModal');
-            modal.classList.remove('hidden');
-        }
-
-        function closeGuestLoginModal() {
-            const modal = document.getElementById('guestLoginModal');
             modal.classList.add('hidden');
         }
 
@@ -421,9 +400,6 @@
 
         // Close modals when clicking outside
         document.addEventListener('click', function(e) {
-            if(e.target.id === 'guestLoginModal') {
-                closeGuestLoginModal();
-            }
             if(e.target.id === 'filterModal') {
                 closeFilterModal();
             }
@@ -432,7 +408,6 @@
         // Close modals with Escape key
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') {
-                closeGuestLoginModal();
                 closeFilterModal();
             }
         });

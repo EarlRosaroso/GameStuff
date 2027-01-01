@@ -259,4 +259,32 @@ class ProfilePagesTest extends CoinTestCase
             $this->blade('<x-masked-email :email="$email" />', ['email' => $email ?: null])->assertSee('<strong>' . e($masked) . '</strong>', false);
         }
     }
+
+    public function test_a_profile_lists_only_what_is_on_sale(): void
+    {
+        $seller = $this->user();
+        $past = ['trade_locked_until' => now()->subDay()];
+        $market = fn (string $name, array $change = [], $owner = null) => $this->marketItem($owner ?? $seller, 10)->update($change + $past + ['name' => $name]);
+        $auction = fn (string $name, array $change = []) => $this->auction($seller, $change + $past + ['name' => $name]);
+
+        $this->get("/profile/{$seller->username}")->assertOk()->assertSee('No items listed')->assertSee('id="guestLoginModal"', false);
+
+        $market('Shown market');
+        $auction('Shown auction');
+        $market('Hidden sold', ['is_sold' => true]);
+        $market('Hidden trading', ['bot_status' => 'trading']);
+        $market('Hidden locked', ['trade_locked_until' => now()->addDay()]);
+        $market('Hidden stranger', [], $this->user());
+        $this->marketItem($seller, 10)->forceFill($past + ['name' => 'Hidden taken down', 'takedown_reason' => 'x'])->save();
+        $auction('Hidden ended', ['end_time' => now()->subMinute()]);
+        $auction('Hidden closed', ['listing_status' => 0]);
+        $auction('Hidden locked auction', ['trade_locked_until' => now()->addDay()]);
+
+        foreach ([null, $seller] as $viewer) {
+            $viewer && $this->actingAs($viewer);
+            $this->get("/profile/{$seller->username}")->assertOk()->assertSeeInOrder(['Shown market', 'Shown auction'])
+                ->assertDontSee('Hidden')->assertDontSee('No items listed');
+        }
+        $this->get('/user/profile')->assertOk()->assertSee('Shown market')->assertSee('Shown auction')->assertDontSee('Hidden');
+    }
 }

@@ -52,6 +52,17 @@
                 <h2>Bio</h2>
                 <p class="bio">{{ $profile->bio ?? 'No bio yet' }}</p>
             </div>
+            <div class="listing-header"><h2 class="section-title">Listings</h2></div>
+            <div class="items-grid">
+                @forelse ($listings as $item)
+                    <x-item-card :item="$item" />
+                @empty
+                    <div class="empty-state">
+                        <h3>No items listed</h3>
+                        <p>{{ $isOwner ? 'You have' : $user->username . ' has' }} nothing on sale right now.</p>
+                    </div>
+                @endforelse
+            </div>
         </section>
 
         @if ($isOwner)
@@ -175,6 +186,10 @@
             </section>
         @endif
     </div>
+
+    @guest
+        <x-guest-login-modal />
+    @endguest
 
     @if ($isOwner)
         @if ($profile?->profile_picture)
