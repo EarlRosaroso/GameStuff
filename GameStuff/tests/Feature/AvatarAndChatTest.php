@@ -109,12 +109,12 @@ class AvatarAndChatTest extends CoinTestCase
             return $match[0];
         };
 
-        $this->assertStringContainsString('data-price="40"', $card());
+        $this->assertStringContainsString('40 <span class="visually-hidden">GSCoins', $card());
         $this->assertStringContainsString('Starting bid', $card());
         $this->assertStringNotContainsString('Current bid', $card());
 
         $item->update(['highest_bidder_id' => $this->user()->id, 'current_bid' => 75]);
-        $this->assertStringContainsString('data-price="75"', $card());
+        $this->assertStringContainsString('75 <span class="visually-hidden">GSCoins', $card());
         $this->assertStringContainsString('Current bid', $card());
         $this->assertStringNotContainsString('Starting bid', $card());
     }

@@ -1,4 +1,5 @@
-@props(['title', 'search' => false])
+{{-- search: true for a search box with a script, or the id of the form that the box belongs to --}}
+@props(['title', 'search' => false, 'query' => ''])
 
 @php
     $user = auth()->user();
@@ -85,8 +86,11 @@
             @if ($search)
                 <div class="search-container">
                     <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm4.5 10.5L20 20"/></svg>
-                    <input type="text" class="search-box" id="searchBox" aria-label="Search items" placeholder="Search items">
-                    <div class="search-results" id="searchResults"></div>
+                    <input type="text" class="search-box" id="searchBox" aria-label="Search items" placeholder="Search items, then press Enter"
+                        maxlength="255" autocomplete="off" value="{{ $query }}" @if (is_string($search)) name="search" form="{{ $search }}" @endif>
+                    @if ($search === true)
+                        <div class="search-results" id="searchResults"></div>
+                    @endif
                 </div>
             @endif
 

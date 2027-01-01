@@ -31,10 +31,7 @@ class MarketLayoutTest extends CoinTestCase
                 ->assertSeeInOrder(['class="coin"', '1,250 <span class="visually-hidden">GSCoins</span>'], false)
                 ->assertSee('src="' . asset('no-picture.svg') . '"', false); // these items have no picture
 
-            // The filters compare the option value with data-appid
-            $html = $page->getContent();
-            $this->assertSame($filters, substr_count($html, '<option value="730">Counter-Strike 2</option>'));
-            $this->assertStringContainsString('data-appid="730"', $html);
+            $this->assertSame($filters, preg_match_all('/<option value="730" *>Counter-Strike 2<\/option>/', $page->getContent()));
         }
     }
 
@@ -127,7 +124,7 @@ class MarketLayoutTest extends CoinTestCase
         $this->auction($this->user(), $listed);
 
         $html = $this->actingAs($this->user())->get('/user/dashboard')->assertOk()->getContent();
-        preg_match_all('/<button type="button" class="game-banner" data-game="(\d+)".*?<\/button>/s', $html, $banners);
+        preg_match_all('/<a class="game-banner" data-game="(\d+)".*?<\/a>/s', $html, $banners);
 
         $this->assertSame(['730', '570'], $banners[1]);
         $this->assertStringContainsString('<span>2 items</span>', $banners[0][0]);

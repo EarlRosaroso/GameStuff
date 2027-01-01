@@ -4,34 +4,37 @@ namespace App\Http\Controllers;
 
 use App\Models\MarketItem;
 use App\Models\AuctionItem;
+use App\Services\MarketFilters;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\File;
 
 class DashboardController extends Controller
 {
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         $user = auth()->user();
         $now = Carbon::now(); 
 
         // Listed Steam items
-        $ListedItems = MarketItem::with('user.profile')
-            ->notTakenDown()
+        $market = MarketItem::notTakenDown()
             ->whereIn('bot_status', ['holding', 'trading'])
-            ->where('trade_locked_until', '<', $now)
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->where('trade_locked_until', '<', $now);
 
         // Listed Auction items
-        $AuctionItems = AuctionItem::with('user.profile')
-            ->notTakenDown()
+        $auctions = AuctionItem::notTakenDown()
             ->where('bot_status', 'holding')
             ->where('listing_status', 1)
             ->where('end_time', '>', $now)
-            ->where('trade_locked_until', '<', $now)
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->where('trade_locked_until', '<', $now);
+
+        // Counted and pictured from all items, not only the page
+        $marketCounts = $market->clone()->groupBy('appid')->selectRaw('appid, COUNT(*) AS total')->pluck('total', 'appid');
+        $auctionCount = $auctions->clone()->count();
+        $pictured = collect([730, 570])->mapWithKeys(fn ($appid) => [
+            $appid => $market->clone()->where('appid', $appid)->where('icon_url', '!=', '')->latest()->first(),
+        ]);
+        $endingSoon = $auctions->clone()->orderBy('end_time')->latest()->take(3)->get();
 
         // === Popular hero items ===
         $summary = null;
@@ -62,11 +65,20 @@ class DashboardController extends Controller
         }
 
         // Pick from the listed items: the file can name items that were sold or returned since
-        $RecommendedItems = $ListedItems->filter(fn ($item) => isset($ranks['market'][$item->id]))
-            ->concat($AuctionItems->filter(fn ($item) => isset($ranks['auction'][$item->id])))
+        $ranked = fn ($items, $type) => $items->clone()->with('user.profile')->whereIn('id', array_keys($ranks[$type]))->latest()->get();
+        $RecommendedItems = $ranked($market, 'market')
+            ->concat($ranked($auctions, 'auction'))
             ->sortBy(fn ($item) => $ranks[$item instanceof AuctionItem ? 'auction' : 'market'][$item->id])
             ->values();
 
-        return view('user.dashboard', compact('user', 'ListedItems', 'AuctionItems', 'RecommendedItems', 'summary', 'updatedAt'));
+        $marketFilters = new MarketFilters($request, 'listed', 'market_');
+        $auctionFilters = new MarketFilters($request, 'auction', 'auction_');
+        $ListedItems = $marketFilters->paginate($marketFilters->apply($market)->with('user.profile'));
+        $AuctionItems = $auctionFilters->paginate($auctionFilters->apply($auctions)->with('user.profile'));
+
+        return view('user.dashboard', compact(
+            'user', 'ListedItems', 'AuctionItems', 'marketFilters', 'auctionFilters', 'marketCounts', 'auctionCount',
+            'pictured', 'endingSoon', 'RecommendedItems', 'summary', 'updatedAt'
+        ));
     }
 }
