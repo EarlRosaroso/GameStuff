@@ -251,6 +251,16 @@
                             <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
                         </a>
                     `;
+                } else if (n.type === 'auction_ending') {
+                    content = `
+                        <a href="/auction/${getId('item_id')}" class="notif-link" data-type="auction_ending">
+                            <div class="notification-type auction_ending">Auction ending soon • New</div>
+                            <div class="notification-content">
+                                ${getValue('message')}
+                            </div>
+                            <div class="notification-time">${formatTimeAgo(n.created_at)}</div>
+                        </a>
+                    `;
                 } else if (n.type === 'listing_taken_down') {
                     content = `
                         <a href="${n.listing === 'auction' ? '/user/auction-listings' : '/market-listings'}" class="notif-link" data-type="listing_taken_down">

@@ -48,7 +48,7 @@ class MarketLayoutTest extends CoinTestCase
 
             $this->assertSame((int) (bool) $match, substr_count($html, '<article class="feature"'));
 
-            return trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('/<script>.*?<\/script>/s', '', $match[0] ?? ''))));
+            return trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('/<(script|form)\b.*?<\/\1>/s', '', $match[0] ?? ''))));
         };
 
         $this->assertSame('', $strip());

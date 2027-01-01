@@ -66,7 +66,7 @@ class HostileTextTest extends CoinTestCase
         TopUp::create(['user_id' => $hostile->id, 'amount' => 100, 'gs_coins' => 100, 'payment_method' => self::HOSTILE, 'status' => 'completed']);
         CashOutRequest::create(['user_id' => $hostile->id, 'amount' => 100, 'gcash_number' => '09123456789', 'status' => 'pending']);
         foreach ([$user, $admin] as $receiver) {
-            foreach (['system', 'user_report', 'cashout_request', 'message', 'listing_taken_down', 'auction_cancelled'] as $type) {
+            foreach (['system', 'user_report', 'cashout_request', 'message', 'listing_taken_down', 'auction_cancelled', 'auction_ending'] as $type) {
                 Notification::create(['user_id' => $receiver->id, 'type' => $type, 'is_read' => false,
                     'data' => ['message' => self::HOSTILE, 'from_id' => $hostile->id, 'link' => 'javascript:alert(1)']]);
             }

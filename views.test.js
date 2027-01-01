@@ -88,7 +88,7 @@ async function renderList(name, rows) {
 for (const name of ['components/header-script']) {
   test(`${name}: notifications`, async () => {
     const types = ['message', 'purchase', 'auction_bid', 'auction_outbid', 'auction_closed', 'auction_won', 'auction_lost',
-      'auction_end', 'auction_end_seller', 'auction_purchase', 'auction_cancelled', 'listing_taken_down', 'user_report', 'report_closed', 'cashout', 'cashout_request', 'system', 'something_else'];
+      'auction_end', 'auction_end_seller', 'auction_purchase', 'auction_cancelled', 'auction_ending', 'listing_taken_down', 'user_report', 'report_closed', 'cashout', 'cashout_request', 'system', 'something_else'];
     for (const type of types) {
       for (const message of [undefined, null]) { // null: the page builds the text itself
         if (message === null && !type.includes('purchase')) continue;
@@ -111,12 +111,13 @@ for (const name of ['components/header-script']) {
       { type: 'cashout', message: 'approved', created_at: 'x' },
       { type: 'cashout_request', message: 'asked', created_at: 'x' },
       { type: 'auction_cancelled', item_id: 5, message: 'x', created_at: 'x' },
+      { type: 'auction_ending', item_id: 6, message: 'x', created_at: 'x' },
       { type: 'listing_taken_down', listing: 'auction', message: 'x', created_at: 'x' },
       { type: 'listing_taken_down', listing: 'market', message: 'x', created_at: 'x' },
     ]);
     assert.deepStrictEqual(list.children.map((item) => item.innerHTML.match(/href="(.*?)"/)[1]),
       ['/user/7/message', '/auction/5/receive', '/auction-item/730/1/2/3', '/admin/reports', '/reports', '/cashout/history', '/admin/cashouts',
-        '/auction/5', '/user/auction-listings', '/market-listings']);
+        '/auction/5', '/auction/6', '/user/auction-listings', '/market-listings']);
   });
 }
 
@@ -1094,6 +1095,28 @@ test('notifications: marking as read', async () => {
   await settle();
   assert.deepStrictEqual(unread(), [no, no, no, no]);
   assert.deepStrictEqual(requests, ['POST /notifications/read/0', 'POST /notifications/read/0', 'POST /notifications/read/2', 'POST /notifications/mark-all-read']);
+});
+
+test('watchlist: a press changes every button of the item, a failure none', async () => {
+  const watchForm = (action, value) => ({ action, elements: { watch: { value } }, matches: (selector) => selector === '.watch-form' });
+  const forms = [watchForm('/watchlist/auction/5', '1'), watchForm('/watchlist/auction/5', '1'), watchForm('/watchlist/market/5', '1')];
+  const [sent, alerts] = [[], []];
+  let [ok, submit] = [true];
+  vm.runInNewContext(read('public/js/watchlist.js'), {
+    console: { error() {} }, FormData: Map, alert: (text) => alerts.push(text),
+    document: { addEventListener: (event, handler) => { submit = handler; }, querySelectorAll: () => forms },
+    fetch: async (url, { body }) => { sent.push([url, body.get('watch')]); return { ok, status: 419 }; },
+  });
+  const press = async () => {
+    await submit({ target: Object.assign(forms[0], { [Symbol.iterator]: () => [][Symbol.iterator]() }), preventDefault() {} });
+    return forms.map((form) => form.elements.watch.value);
+  };
+  assert.deepStrictEqual(await press(), ['0', '0', '1']);
+  ok = false;
+  assert.deepStrictEqual([await press(), alerts.length], [['0', '0', '1'], 1]);
+  ok = true;
+  assert.deepStrictEqual(await press(), ['1', '1', '1']);
+  assert.deepStrictEqual(sent, [['/watchlist/auction/5', '1'], ['/watchlist/auction/5', '0'], ['/watchlist/auction/5', '0']]);
 });
 
 test('notifications: the filters', () => {

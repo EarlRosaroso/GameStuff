@@ -15,6 +15,9 @@ class Kernel extends ConsoleKernel
         // Close expired auctions every minute. Two runs at once are safe: closeAuction() locks the auction
         $schedule->command('app:close-expired-auctions')->everyMinute();
 
+        // Tell watchers one hour before an auction ends
+        $schedule->command('app:notify-ending-auctions')->everyMinute();
+
         // Unlock tradable auction items every hour
         $schedule->command('auction:unlock-tradable')->hourly();
 

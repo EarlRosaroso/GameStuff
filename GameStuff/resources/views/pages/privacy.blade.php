@@ -15,7 +15,7 @@
             <li><strong>Money and trades:</strong> your GSCoins balance, top-ups, cash-outs, listings, bids, purchases, sales and ratings.</li>
             <li><strong>Chats:</strong> the messages you send and receive, and when they were seen.</li>
             <li><strong>Reports:</strong> the type, your description, your screenshot and the user you report, so that admins can check what happened.</li>
-            <li><strong>Other records:</strong> your notifications, the users you block, and any mute or trade ban with its reason.</li>
+            <li><strong>Other records:</strong> your notifications, your watchlist, the users you block, and any mute or trade ban with its reason.</li>
             <li><strong>Server logs:</strong> technical records of what happens on the site. They can include your username and Steam ID and, for a bid, your IP address and browser details.</li>
         </ul>
 
