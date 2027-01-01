@@ -2,6 +2,17 @@
 
 A marketplace for trading, auctioning and collecting CS2 and Dota 2 items.
 
+A school and portfolio project, not a live service. Keep PayMongo on test keys: GSCoins are not real money. Trading real items for money is against Steam's terms, so do not run it for the public.
+
+## What it does
+
+- Buy and sell items at a fixed price, or by auction with live bidding
+- Steam sign-in, inventory and trade offers through two bots
+- GSCoins wallet with PayMongo test top-ups and cash-out requests that an admin reviews
+- Watchlist with a notice before a watched auction ends
+- Chat, notifications, seller ratings, reports and two-factor sign-in
+- Admin pages for accounts, listings, reports, cash-outs and announcements
+
 | Folder | What it is |
 |---|---|
 | `GameStuff` | Laravel 10 web app (PHP 8.1+) |
@@ -60,6 +71,37 @@ cd AUCBot       && node bot2.js
 The bots ask for a Steam Guard code when they sign in. The site opens at http://127.0.0.1:8000.
 
 Keep `php artisan schedule:work` running in `GameStuff` for scheduled maintenance. The application uses it to close expired auctions every minute, unlock tradable items hourly, close incomplete listings every five minutes, and unban expired users every five minutes.
+
+## How it fits together
+
+| Service | Port | Talks to |
+|---|---|---|
+| `GameStuff` (Laravel) | 8000 | `ChatServer` through `app/Services/ChatServer.php`; the bots through their HTTP ports |
+| `ChatServer/chat.js` | 3000 | browsers and bots over Socket.IO |
+| `BNSBot/bot1.js` | 3001 | reports to `/api/bot/...` |
+| `AUCBot/bot2.js` | 3002 | reports to `/api/auction-bot/...` |
+
+Calls between the services carry the shared `INTERNAL_API_TOKEN` (`shared/internal-token.js`, `RequireInternalToken` middleware).
+
+Where to look in `GameStuff/`: `routes/web.php` and `routes/api.php` for entry points, `app/Http/Controllers` for the logic, `app/Models` for data (`User` is the most connected), `app/Console/Commands` for scheduled jobs, `tests/Feature` for behaviour.
+
+## Code graph
+
+[graphify](https://github.com/safishamsi/graphify) keeps a searchable map of the code in `graphify-out/`. It is not committed, so each copy builds its own. In an AI coding assistant with the graphify skill, run `/graphify .` once. After changing code, refresh it (no model cost):
+
+```
+graphify update .
+```
+
+Ask it before searching by hand:
+
+```
+graphify query "how does a top-up reach the wallet"
+graphify def AuctionItem
+graphify callers ChatServer.emit
+```
+
+`graphify-out/GRAPH_REPORT.md` is the summary and `graphify-out/graph.html` opens in a browser.
 
 ## Test
 
