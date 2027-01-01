@@ -16,7 +16,7 @@ use App\Http\Controllers\{
     Admin\SystemAnnouncementsController, TopUpController, Admin\UserTransactionsController,
     AuctionController, BlockedUserController, UserStatusController,
     UserRatingController, TopUpHistoryController, Admin\AdminTopUpHistoryController,
-    CashOutController,
+    CashOutController, WatchlistController,
 };
 
 // /routes/web.php
@@ -158,6 +158,11 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::post('/block-user', [BlockedUserController::class, 'createOrToggle'])
         ->name('block.user')
         ->middleware('auth');
+
+    // Watchlist
+    Route::get('/watchlist', [WatchlistController::class, 'index'])->name('watchlist');
+    Route::post('/watchlist/{type}/{id}', [WatchlistController::class, 'update'])
+        ->whereIn('type', ['market', 'auction'])->whereNumber('id')->name('watchlist.update');
 
     // User Ratings 
 

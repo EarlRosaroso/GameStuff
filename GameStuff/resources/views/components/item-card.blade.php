@@ -37,17 +37,21 @@
                 </div>
                 <a href="{{ $url }}" class="btn">Place a bid</a>
             </div>
+            <x-watch-button :item="$item" card />
         </x-rarity-tile>
     @else
-        <x-rarity-tile :item="$item" tag="a" :href="$url" class="ending-item">
-            <span>Ends in <x-time-left :end="$item->end_time" /></span>
-            <strong class="ending-name">{{ $item->name }}</strong>
-            <span>
-                {{ $bidLabel }}
-                <strong class="price"><x-coin />{{ number_format($amount) }} <span class="visually-hidden">GSCoins</span></strong>
-            </span>
-            <x-steam-image :item="$item" />
-        </x-rarity-tile>
+        <div class="ending-slot">
+            <x-rarity-tile :item="$item" tag="a" :href="$url" class="ending-item">
+                <span>Ends in <x-time-left :end="$item->end_time" /></span>
+                <strong class="ending-name">{{ $item->name }}</strong>
+                <span>
+                    {{ $bidLabel }}
+                    <strong class="price"><x-coin />{{ number_format($amount) }} <span class="visually-hidden">GSCoins</span></strong>
+                </span>
+                <x-steam-image :item="$item" />
+            </x-rarity-tile>
+            <x-watch-button :item="$item" card />
+        </div>
     @endif
 @else
 <div class="item-card">
@@ -58,6 +62,7 @@
         </x-rarity-tile>
         <h3 class="item-name">{{ $item->name }}</h3>
     </a>
+    <x-watch-button :item="$item" card />
     @if ($item->rarity)
         <x-rarity-tile :item="$item" tag="p" class="item-rarity">{{ $item->rarity }}</x-rarity-tile>
     @endif

@@ -236,6 +236,19 @@ class User extends Authenticatable
         return $this->hasMany(Notification::class);
     }
 
+    public function watchlist()
+    {
+        return $this->hasMany(WatchlistItem::class);
+    }
+
+    /**
+     * Whether a market item or auction is on the watchlist. Reads the list once, so a page of cards needs one query
+     */
+    public function watches($item): bool
+    {
+        return $this->watchlist->contains($item instanceof AuctionItem ? 'auction_item_id' : 'market_item_id', $item->id);
+    }
+
     /**
      * Get the user's auction bids.
      */

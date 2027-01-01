@@ -171,6 +171,7 @@ class NotificationController extends Controller
 
                     case 'listing_taken_down':
                     case 'auction_cancelled':
+                    case 'auction_ending':
                         return [
                             'id' => $notif->id,
                             'type' => $notif->type,

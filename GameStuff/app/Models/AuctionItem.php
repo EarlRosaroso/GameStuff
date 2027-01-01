@@ -88,6 +88,25 @@ class AuctionItem extends Model
     }
 
     /**
+     * The same as is_active, for queries
+     */
+    public function scopeActive($query)
+    {
+        $query->notTakenDown()
+            ->where('bot_status', 'holding')
+            ->where('listing_status', 1)
+            ->where('end_time', '>', now());
+    }
+
+    /**
+     * On the market for signed-in users
+     */
+    public function scopeListed($query)
+    {
+        $query->active()->where('trade_locked_until', '<', now());
+    }
+
+    /**
      * Get the buyout price in force, or null
      */
     public function getEffectiveBuyoutPriceAttribute()

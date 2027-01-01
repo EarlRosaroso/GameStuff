@@ -357,6 +357,27 @@ CREATE TABLE `users` (
   KEY `users_original_steam_id_index` (`original_steam_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `watchlist_items`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `watchlist_items` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `market_item_id` bigint(20) unsigned DEFAULT NULL,
+  `auction_item_id` bigint(20) unsigned DEFAULT NULL,
+  `notified_end_time` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `watchlist_items_user_id_market_item_id_unique` (`user_id`,`market_item_id`),
+  UNIQUE KEY `watchlist_items_user_id_auction_item_id_unique` (`user_id`,`auction_item_id`),
+  KEY `watchlist_items_market_item_id_foreign` (`market_item_id`),
+  KEY `watchlist_items_auction_item_id_foreign` (`auction_item_id`),
+  CONSTRAINT `watchlist_items_auction_item_id_foreign` FOREIGN KEY (`auction_item_id`) REFERENCES `auction_items` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `watchlist_items_market_item_id_foreign` FOREIGN KEY (`market_item_id`) REFERENCES `market_items` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `watchlist_items_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

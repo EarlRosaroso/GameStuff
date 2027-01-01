@@ -17,16 +17,10 @@ class DashboardController extends Controller
         $now = Carbon::now(); 
 
         // Listed Steam items
-        $market = MarketItem::notTakenDown()
-            ->whereIn('bot_status', ['holding', 'trading'])
-            ->where('trade_locked_until', '<', $now);
+        $market = MarketItem::listed();
 
         // Listed Auction items
-        $auctions = AuctionItem::notTakenDown()
-            ->where('bot_status', 'holding')
-            ->where('listing_status', 1)
-            ->where('end_time', '>', $now)
-            ->where('trade_locked_until', '<', $now);
+        $auctions = AuctionItem::listed();
 
         // Counted and pictured from all items, not only the page
         $marketCounts = $market->clone()->groupBy('appid')->selectRaw('appid, COUNT(*) AS total')->pluck('total', 'appid');

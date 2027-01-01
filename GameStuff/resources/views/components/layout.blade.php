@@ -10,6 +10,7 @@
             ['Market', 'user.dashboard', 'M4 9h16l-1 11H5L4 9Zm4 0V7a4 4 0 0 1 8 0v2', '#listed'],
             ['Auctions', 'user.dashboard', 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', '#auction'],
             ['Popular hero items', 'user.dashboard', 'm12 4 2.4 5 5.6.7-4.1 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5L4 9.7 9.6 9 12 4Z', '#recommended'],
+            ['Watchlist', 'watchlist', 'M6 4h12v16l-6-4-6 4V4Z'],
         ],
         'Sell' => [
             ['My listings', 'user.market-listings', 'M4 4h8l8 8-8 8-8-8V4Zm4 4h.01'],
@@ -166,6 +167,7 @@
                 @csrf
             </form>
             @include('components.header-script')
+            <script src="{{ asset('js/watchlist.js') }}"></script>
 
             @unless ($user->steam_id)
                 <div id="steamLoginModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="steamLoginTitle">

@@ -20,6 +20,7 @@
                     <x-rarity-tile :item="$item" tag="dd" class="item-rarity">{{ $item->rarity ?? 'Unknown' }}</x-rarity-tile>
                 </dl>
             </div>
+            <x-watch-button :item="$item" />
             {{ $slot }}
         </div>
         <div class="panel">

@@ -910,6 +910,30 @@ dialog.modal:not([open]) {
     color: var(--text);
 }
 
+/* On the corner of a picture */
+.watch-form.on-card {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+}
+
+.item-card > .watch-form {
+    right: 0; /* the card's margin keeps it off the edge */
+}
+
+.watch-form .btn {
+    gap: 8px;
+}
+
+.watch-form [value="0"] .icon {
+    fill: currentColor;
+}
+
+.watch-form [value="0"] .watch-add,
+.watch-form [value="1"] .watch-remove {
+    display: none;
+}
+
 .item-footer {
     display: flex;
     flex-direction: column;
@@ -1063,8 +1087,14 @@ dialog.modal:not([open]) {
     text-decoration: underline;
 }
 
+/* Holds the watch button, which cannot be inside the link */
+.ending-slot {
+    position: relative;
+    display: grid;
+}
+
 /* One auction beside the feature: as high as the feature */
-.ending-item:nth-child(2):last-child {
+.ending-slot:nth-child(2):last-child {
     grid-row: span 2;
 }
 
@@ -1158,7 +1188,7 @@ a.game-banner:hover {
     }
 
     .feature,
-    .ending-item:nth-child(2):last-child {
+    .ending-slot:nth-child(2):last-child {
         grid-row: auto;
         grid-column: 1 / -1;
     }
@@ -2900,6 +2930,11 @@ a.panel:hover {
     .item-card:has(.item-link) > :not(.item-link),
     .item-link .item-name {
         margin-inline: 12px;
+    }
+
+    /* The text starts below the watch button */
+    .ending-slot:has(.watch-form) .ending-item {
+        padding-top: 68px;
     }
 
     .ending-item .price,

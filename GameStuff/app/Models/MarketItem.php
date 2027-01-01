@@ -39,6 +39,16 @@ class MarketItem extends Model
     ];
 
     /**
+     * On the market for signed-in users
+     */
+    public function scopeListed($query)
+    {
+        $query->notTakenDown()
+            ->whereIn('bot_status', ['holding', 'trading'])
+            ->where('trade_locked_until', '<', now());
+    }
+
+    /**
      * The user who listed this item.
      */
     public function user()
